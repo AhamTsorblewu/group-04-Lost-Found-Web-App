@@ -1,5 +1,7 @@
 const mongoose = require("mongoose");
 const Item = require("../models/item");
+const storage = require("../services/storage");
+const { MAX_FILES } = require("../middleware/upload");
 const { CATEGORIES, TYPES } = Item;
 
 // Fields the public may see about the poster
@@ -26,6 +28,25 @@ const parseDate = (value) => {
 const toPositiveInt = (value, fallback) => {
   const n = Number.parseInt(value, 10);
   return Number.isInteger(n) && n > 0 ? n : fallback;
+};
+
+// `images` may arrive as a JSON array, a JSON string (multipart) or repeated form fields
+const parseUrlList = (value) => {
+  if (value === undefined) return undefined;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (trimmed === "") return [];
+    if (trimmed.startsWith("[")) {
+      try {
+        value = JSON.parse(trimmed);
+      } catch {
+        return null;
+      }
+    } else {
+      value = [trimmed];
+    }
+  }
+  return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : null;
 };
 
 const isOwnerOrAdmin = (item, user) =>
@@ -153,9 +174,9 @@ module.exports.getMine = async (req, res) => {
   return res.status(200).json({ items });
 };
 
-// POST /api/items
+// POST /api/items — JSON, or multipart with up to 5 files in field "photos"
 module.exports.createItem = async (req, res) => {
-  const { type, title, category, description, location, date, images } = req.body;
+  const { type, title, category, description, location, date } = req.body;
   const { verificationQuestion, verificationAnswer } = req.body;
 
   if (!TYPES.includes(type)) {
@@ -171,8 +192,10 @@ module.exports.createItem = async (req, res) => {
       message: "Found items need a verificationQuestion and verificationAnswer",
     });
   }
-  if (images !== undefined && !(Array.isArray(images) && images.every((i) => typeof i === "string"))) {
-    return res.status(400).json({ message: "images must be an array of URLs" });
+  if (req.body.images !== undefined) {
+    return res
+      .status(400)
+      .json({ message: 'Photos must be uploaded as files in the multipart field "photos"' });
   }
 
   const item = new Item({
@@ -182,12 +205,21 @@ module.exports.createItem = async (req, res) => {
     description,
     location,
     date,
-    images,
     verificationQuestion,
     verificationAnswer,
     postedBy: req.user.id,
   });
-  await item.save();
+
+  // Validate before uploading, so a bad form doesn't leave orphaned files behind
+  await item.validate();
+
+  item.images = await storage.savePublicMany(req.files, "items");
+  try {
+    await item.save();
+  } catch (err) {
+    await storage.removePublicMany(item.images);
+    throw err;
+  }
 
   return res.status(201).json({ message: "Item posted", item });
 };
@@ -214,10 +246,10 @@ module.exports.updateItem = async (req, res) => {
     EDITABLE_FIELDS.filter((f) => req.body[f] !== undefined).map((f) => [f, req.body[f]])
   );
 
-  if (Object.keys(updates).length === 0) {
-    return res
-      .status(400)
-      .json({ message: `Nothing to update. Editable fields: ${EDITABLE_FIELDS.join(", ")}` });
+  if (Object.keys(updates).length === 0 && req.files.length === 0) {
+    return res.status(400).json({
+      message: `Nothing to update. Editable fields: ${EDITABLE_FIELDS.join(", ")}, or new "photos"`,
+    });
   }
   if (item.type === "lost" && (updates.verificationQuestion || updates.verificationAnswer)) {
     return res.status(400).json({ message: "Lost items don't have a verification question" });
@@ -225,15 +257,44 @@ module.exports.updateItem = async (req, res) => {
   if (updates.verificationAnswer !== undefined && !String(updates.verificationAnswer).trim()) {
     return res.status(400).json({ message: "verificationAnswer can't be empty" });
   }
-  if (
-    updates.images !== undefined &&
-    !(Array.isArray(updates.images) && updates.images.every((i) => typeof i === "string"))
-  ) {
-    return res.status(400).json({ message: "images must be an array of URLs" });
+
+  // `images` = which of the current photos to keep (and in what order).
+  // New uploads in "photos" are added after them.
+  const current = [...item.images];
+  let kept = current;
+  if (updates.images !== undefined) {
+    kept = parseUrlList(updates.images);
+    if (!kept) {
+      return res.status(400).json({ message: "images must be a list of the item's current image URLs" });
+    }
+    if (kept.some((url) => !current.includes(url))) {
+      return res
+        .status(400)
+        .json({ message: 'images can only keep existing photos. Upload new ones in "photos"' });
+    }
+    kept = [...new Set(kept)];
   }
+  if (kept.length + req.files.length > MAX_FILES) {
+    return res.status(400).json({
+      message: `An item can have at most ${MAX_FILES} photos (keeping ${kept.length}, adding ${req.files.length})`,
+    });
+  }
+  delete updates.images;
 
   item.set(updates);
-  await item.save(); // runs validators and re-hashes a changed answer
+  await item.validate(); // fail before uploading anything
+
+  const added = await storage.savePublicMany(req.files, "items");
+  item.images = [...kept, ...added];
+  try {
+    await item.save(); // re-hashes a changed answer
+  } catch (err) {
+    await storage.removePublicMany(added);
+    throw err;
+  }
+
+  // Delete photos that were dropped, only once the item no longer points at them
+  await storage.removePublicMany(current.filter((url) => !kept.includes(url)));
 
   return res.status(200).json({ message: "Item updated", item });
 };

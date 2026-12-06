@@ -25,6 +25,16 @@ const errorHandler = (err, req, res, next) => {
     return res.status(409).json({ message: `That ${field} is already in use` });
   }
 
+  // Upload limits (file too big, too many files, wrong field name...)
+  if (err.name === "MulterError") {
+    const messages = {
+      LIMIT_FILE_SIZE: "Each file must be 10 MB or smaller",
+      LIMIT_FILE_COUNT: "Too many files (max 5)",
+      LIMIT_UNEXPECTED_FILE: `Unexpected file field "${err.field}"`,
+    };
+    return res.status(400).json({ message: messages[err.code] || err.message });
+  }
+
   // Malformed JSON body
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ message: "Malformed JSON body" });

@@ -26,6 +26,22 @@ app.use((req, res, next) => {
   next();
 });
 
+// Public uploads (item photos) when using local storage. Private files are not in this folder.
+const storage = require("./services/storage");
+if (storage.name === "local") {
+  app.use(
+    "/uploads",
+    express.static(storage.publicDir, {
+      index: false,
+      dotfiles: "deny",
+      setHeaders: (res) => {
+        res.set("X-Content-Type-Options", "nosniff");
+        res.set("Cross-Origin-Resource-Policy", "cross-origin"); // frontend runs on another port
+      },
+    })
+  );
+}
+
 app.get("/api/health", (req, res) => {
   res.status(200).json({ ok: true });
 });
