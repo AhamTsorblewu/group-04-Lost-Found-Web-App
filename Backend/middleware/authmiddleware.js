@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
+const User = require("../models/user");
 
-const authMiddleware = (req, res, next) => {
+const authMiddleware = async (req, res, next) => {
   // Check cookie first, then fall back to Authorization Bearer header
   let token = req.cookies?.token;
 
@@ -15,13 +16,25 @@ const authMiddleware = (req, res, next) => {
     return res.status(401).json({ message: "Not authorized" });
   }
 
+  let decoded;
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
-    next();
+    decoded = jwt.verify(token, process.env.JWT_SECRET);
   } catch (error) {
     return res.status(401).json({ message: "Invalid token" });
   }
+
+  // Re-check the user on every request so deleted/suspended accounts and
+  // role changes take effect immediately, not when the token expires.
+  const user = await User.findById(decoded.id).select("role status");
+  if (!user) {
+    return res.status(401).json({ message: "Not authorized" });
+  }
+  if (user.status === "suspended") {
+    return res.status(403).json({ message: "This account has been suspended" });
+  }
+
+  req.user = { id: String(user._id), role: user.role };
+  next();
 };
 
 module.exports = authMiddleware;

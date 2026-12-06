@@ -6,6 +6,30 @@ const notFound = (req, res) => {
 // Central error handler. Express 5 forwards errors thrown in async handlers here.
 // eslint-disable-next-line no-unused-vars
 const errorHandler = (err, req, res, next) => {
+  // Mongoose schema validation failed
+  if (err.name === "ValidationError") {
+    return res.status(400).json({
+      message: "Validation failed",
+      errors: Object.values(err.errors).map((e) => e.message),
+    });
+  }
+
+  // Bad ObjectId or wrong type in a query
+  if (err.name === "CastError") {
+    return res.status(400).json({ message: `Invalid ${err.path}` });
+  }
+
+  // Unique index violation (e.g. email or studentId already taken)
+  if (err.code === 11000) {
+    const field = Object.keys(err.keyValue || {})[0] || "field";
+    return res.status(409).json({ message: `That ${field} is already in use` });
+  }
+
+  // Malformed JSON body
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Malformed JSON body" });
+  }
+
   const status = err.status || err.statusCode || 500;
 
   if (status >= 500) {

@@ -20,13 +20,18 @@ app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 app.use(cookieParser());
+// Express 5 leaves req.body undefined when there's no body; default it so handlers can destructure
+app.use((req, res, next) => {
+  req.body ??= {};
+  next();
+});
 
 app.get("/api/health", (req, res) => {
   res.status(200).json({ ok: true });
 });
 
-// Routes get mounted here from Phase 1 onwards, e.g.
-// app.use("/api/auth", require("./routes/auth"));
+app.use("/api/auth", require("./routes/auth"));
+app.use("/api/users", require("./routes/users"));
 
 app.use(notFound);
 app.use(errorHandler);
