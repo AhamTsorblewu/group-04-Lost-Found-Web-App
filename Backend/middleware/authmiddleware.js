@@ -1,16 +1,12 @@
 const jwt = require("jsonwebtoken");
-const dotenv = require("dotenv");
-dotenv.config();
 
-
-
-module.exports = authMiddleware= ( req,res,next)=>{
+const authMiddleware = (req, res, next) => {
   // Check cookie first, then fall back to Authorization Bearer header
-  let token = req.cookies.token;
+  let token = req.cookies?.token;
 
   if (!token && req.headers.authorization) {
-    const parts = req.headers.authorization.split(' ');
-    if (parts.length === 2 && parts[0] === 'Bearer') {
+    const parts = req.headers.authorization.split(" ");
+    if (parts.length === 2 && parts[0] === "Bearer") {
       token = parts[1];
     }
   }
@@ -27,3 +23,5 @@ module.exports = authMiddleware= ( req,res,next)=>{
     return res.status(401).json({ message: "Invalid token" });
   }
 };
+
+module.exports = authMiddleware;
