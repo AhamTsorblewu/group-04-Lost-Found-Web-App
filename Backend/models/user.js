@@ -15,7 +15,7 @@ const userSchema = new mongoose.Schema({
         required: true,
         unique: true
     },
-    age:{
+    programme:{
         type: String,
         required:true,
     },
@@ -28,7 +28,7 @@ const userSchema = new mongoose.Schema({
         type: String,
         required: true,
     },
-    address:{
+    studentId:{
         type: String,
         required: true,
     },
