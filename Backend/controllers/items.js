@@ -1,6 +1,7 @@
 const mongoose = require("mongoose");
 const Item = require("../models/item");
 const storage = require("../services/storage");
+const claimService = require("../services/claimService");
 const { MAX_FILES } = require("../middleware/upload");
 const { CATEGORIES, TYPES } = Item;
 
@@ -313,5 +314,6 @@ module.exports.deleteItem = async (req, res) => {
 
   item.status = "removed";
   await item.save({ validateBeforeSave: false }); // don't block removal on e.g. a now-invalid date
+  await claimService.rejectOpenClaimsForItem(item._id, "The listing was removed");
   return res.status(200).json({ message: "Item removed" });
 };

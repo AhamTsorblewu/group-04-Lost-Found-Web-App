@@ -1,5 +1,6 @@
 const express = require("express");
 const items = require("../controllers/items");
+const claims = require("../controllers/claims");
 const authMiddleware = require("../middleware/authmiddleware");
 const upload = require("../middleware/upload");
 
@@ -13,5 +14,6 @@ router.get("/:id/related", items.getRelated);
 router.post("/", authMiddleware, upload.itemPhotos, items.createItem);
 router.patch("/:id", authMiddleware, upload.itemPhotos, items.updateItem);
 router.delete("/:id", authMiddleware, items.deleteItem);
+router.post("/:id/claims", authMiddleware, upload.claimProof, claims.createClaim);
 
 module.exports = router;
