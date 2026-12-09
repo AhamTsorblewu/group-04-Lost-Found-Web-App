@@ -25,7 +25,7 @@ const authMiddleware = async (req, res, next) => {
 
   // Re-check the user on every request so deleted/suspended accounts and
   // role changes take effect immediately, not when the token expires.
-  const user = await User.findById(decoded.id).select("role status");
+  const user = await User.findById(decoded.id).select("role status isVerified");
   if (!user) {
     return res.status(401).json({ message: "Not authorized" });
   }
@@ -33,7 +33,7 @@ const authMiddleware = async (req, res, next) => {
     return res.status(403).json({ message: "This account has been suspended" });
   }
 
-  req.user = { id: String(user._id), role: user.role };
+  req.user = { id: String(user._id), role: user.role, isVerified: user.isVerified };
   next();
 };
 

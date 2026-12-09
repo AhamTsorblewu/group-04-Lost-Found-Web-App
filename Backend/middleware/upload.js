@@ -3,6 +3,7 @@
 //
 //   router.post("/", authMiddleware, upload.itemPhotos, handler)  // field "photos", images only
 //   router.post("/", authMiddleware, upload.claimProof, handler)  // field "proof", images or PDF
+//   upload.verificationDoc                                         // field "document", 1 image or PDF
 //
 // Requests that aren't multipart pass straight through (req.files = []).
 const multer = require("multer");
@@ -13,10 +14,10 @@ const MAX_FILES = 5;
 
 const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 
-const build = (field, allowedTypes, label) => {
+const build = (field, allowedTypes, label, maxFiles = MAX_FILES) => {
   const parser = multer({
     storage: multer.memoryStorage(),
-    limits: { fileSize: MAX_FILE_SIZE, files: MAX_FILES, fields: 30 },
+    limits: { fileSize: MAX_FILE_SIZE, files: maxFiles, fields: 30 },
     // Quick reject on the declared type; the real check is on the bytes below.
     // Some clients label files they don't recognise as octet-stream, so let those through to it.
     fileFilter: (req, file, cb) => {
@@ -25,7 +26,7 @@ const build = (field, allowedTypes, label) => {
       }
       cb(badRequest(`${file.originalname}: only ${label} files are allowed`));
     },
-  }).array(field, MAX_FILES);
+  }).array(field, maxFiles);
 
   const verifyContents = (req, res, next) => {
     req.files = req.files || [];
@@ -47,6 +48,7 @@ const build = (field, allowedTypes, label) => {
 module.exports = {
   itemPhotos: build("photos", IMAGE_TYPES, "JPG, PNG or WebP"),
   claimProof: build("proof", PROOF_TYPES, "JPG, PNG, WebP or PDF"),
+  verificationDoc: build("document", PROOF_TYPES, "JPG, PNG, WebP or PDF", 1),
   MAX_FILES,
   MAX_FILE_SIZE,
 };

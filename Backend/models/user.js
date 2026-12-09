@@ -50,6 +50,19 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    // Student ID verification: the user uploads their student ID, an admin reviews it
+    verification: {
+      status: {
+        type: String,
+        enum: ["none", "pending", "approved", "rejected"],
+        default: "none",
+      },
+      document: { type: String }, // private storage key, never sent to clients
+      submittedAt: { type: Date },
+      reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+      reviewedAt: { type: Date },
+      note: { type: String, trim: true, maxlength: 500 },
+    },
     status: {
       type: String,
       enum: ["active", "suspended"],
@@ -70,6 +83,10 @@ userSchema.set("toJSON", {
   transform: (doc, ret) => {
     delete ret.password;
     delete ret.__v;
+    if (ret.verification) {
+      ret.verification.hasDocument = Boolean(ret.verification.document);
+      delete ret.verification.document;
+    }
     return ret;
   },
 });

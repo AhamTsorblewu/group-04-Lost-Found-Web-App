@@ -29,7 +29,7 @@ const errorHandler = (err, req, res, next) => {
   if (err.name === "MulterError") {
     const messages = {
       LIMIT_FILE_SIZE: "Each file must be 10 MB or smaller",
-      LIMIT_FILE_COUNT: "Too many files (max 5)",
+      LIMIT_FILE_COUNT: "Too many files",
       LIMIT_UNEXPECTED_FILE: `Unexpected file field "${err.field}"`,
     };
     return res.status(400).json({ message: messages[err.code] || err.message });

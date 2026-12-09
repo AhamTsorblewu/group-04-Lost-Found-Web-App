@@ -35,6 +35,24 @@ const claimSchema = new mongoose.Schema(
 
     status: { type: String, enum: STATUSES, default: "Pending" },
     history: { type: [historySchema], default: [] },
+
+    // Set when a dispute is opened; the resolution fields are filled in by an admin
+    dispute: {
+      type: new mongoose.Schema(
+        {
+          openedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+          reason: { type: String, required: true, trim: true, maxlength: 1000 },
+          openedAt: { type: Date, default: Date.now },
+          previousStatus: { type: String, enum: STATUSES, required: true },
+          outcome: { type: String, enum: ["approve", "reject", "dismiss"] },
+          resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+          resolvedAt: { type: Date },
+          resolutionNote: { type: String, trim: true, maxlength: 1000 },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
   },
   { timestamps: true }
 );

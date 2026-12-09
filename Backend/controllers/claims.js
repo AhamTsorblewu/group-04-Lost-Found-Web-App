@@ -1,63 +1,9 @@
 const Claim = require("../models/claim");
 const claimService = require("../services/claimService");
 const storage = require("../services/storage");
+const { populateClaim, serializeClaim } = require("../utils/claimView");
 
 const { STATUSES } = Claim;
-const CONTACT_RELEASED = ["Approved", "Returned"];
-const ITEM_FIELDS = "ref type title category images status location date verificationQuestion";
-const PERSON_FIELDS = "name isVerified email phone";
-
-const populateClaim = (query) =>
-  query
-    .populate("item", ITEM_FIELDS)
-    .populate("claimant", PERSON_FIELDS)
-    .populate("finder", PERSON_FIELDS)
-    .populate("history.by", "name");
-
-const person = (u) => (u ? { _id: u._id, name: u.name, isVerified: u.isVerified } : null);
-const contact = (u) => (u ? { name: u.name, email: u.email, phone: u.phone } : null);
-
-// Shapes a populated claim for whoever is looking at it
-const serializeClaim = (claim, user) => {
-  const id = String(user.id);
-  const isFinder = String(claim.finder?._id ?? claim.finder) === id;
-  const isClaimant = String(claim.claimant?._id ?? claim.claimant) === id;
-  const isAdmin = user.role === "admin";
-  const viewerRole = isClaimant ? "claimant" : isFinder ? "finder" : "admin";
-
-  const out = {
-    _id: claim._id,
-    ref: claim.ref,
-    status: claim.status,
-    viewerRole,
-    item: claim.item,
-    claimant: person(claim.claimant),
-    finder: person(claim.finder),
-    answer: claim.answer,
-    details: claim.details,
-    proofFiles: claim.proofFiles.map((_, i) => ({ index: i, url: `/api/claims/${claim.ref}/proof/${i}` })),
-    history: claim.history.map((h) => ({
-      status: h.status,
-      at: h.at,
-      by: h.by ? { _id: h.by._id, name: h.by.name } : null,
-      note: h.note,
-    })),
-    createdAt: claim.createdAt,
-    updatedAt: claim.updatedAt,
-  };
-
-  // The claimant is never told whether their answer matched
-  if (isFinder || isAdmin) out.answerMatches = claim.answerMatches;
-
-  // Contact details are released to the other party only once the claim is approved
-  if (isAdmin) {
-    out.contacts = { claimant: contact(claim.claimant), finder: contact(claim.finder) };
-  } else if (CONTACT_RELEASED.includes(claim.status)) {
-    out.contact = contact(isClaimant ? claim.finder : claim.claimant);
-  }
-
-  return out;
-};
 
 const parseStatusFilter = (status, res) => {
   if (status === undefined) return {};

@@ -2,6 +2,8 @@ const mongoose = require("mongoose");
 const Item = require("../models/item");
 const storage = require("../services/storage");
 const claimService = require("../services/claimService");
+const audit = require("../services/audit");
+const { notify } = require("../services/notify");
 const { MAX_FILES } = require("../middleware/upload");
 const { CATEGORIES, TYPES } = Item;
 
@@ -312,8 +314,28 @@ module.exports.deleteItem = async (req, res) => {
     return res.status(403).json({ message: "You can only remove your own listings" });
   }
 
+  const reason = req.body.reason === undefined ? undefined : String(req.body.reason).trim();
+  const byAdmin = String(item.postedBy) !== String(req.user.id); // isOwnerOrAdmin passed
+
   item.status = "removed";
   await item.save({ validateBeforeSave: false }); // don't block removal on e.g. a now-invalid date
   await claimService.rejectOpenClaimsForItem(item._id, "The listing was removed");
+
+  await audit({
+    actor: req.user.id,
+    action: byAdmin ? "item.removed_by_admin" : "item.removed",
+    targetType: "item",
+    target: item._id,
+    targetRef: item.ref,
+    note: reason,
+  });
+  if (byAdmin) {
+    await notify(
+      item.postedBy,
+      "listing_removed",
+      `An admin removed your listing "${item.title}" (${item.ref})${reason ? `: ${reason}` : "."}`,
+      "/my-items"
+    );
+  }
   return res.status(200).json({ message: "Item removed" });
 };
