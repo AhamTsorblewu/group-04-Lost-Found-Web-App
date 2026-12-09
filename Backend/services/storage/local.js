@@ -5,7 +5,10 @@ const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
 
-const ROOT = path.join(__dirname, "..", "..", "uploads");
+// UPLOAD_DIR lets tests (or a deployment with a mounted disk) put files elsewhere
+const ROOT = process.env.UPLOAD_DIR
+  ? path.resolve(process.env.UPLOAD_DIR)
+  : path.join(__dirname, "..", "..", "uploads");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PRIVATE_DIR = path.join(ROOT, "private");
 const SAFE_SEGMENT = /^[a-z0-9-]+$/;
@@ -68,6 +71,7 @@ module.exports = {
 
     res.set("X-Content-Type-Options", "nosniff");
     res.set("Cache-Control", "private, no-store");
+    res.set("Cross-Origin-Resource-Policy", "cross-origin"); // so the frontend can show it in <img>
     return res.sendFile(filePath, (err) => {
       if (err && !res.headersSent) res.status(404).json({ message: "File not found" });
     });

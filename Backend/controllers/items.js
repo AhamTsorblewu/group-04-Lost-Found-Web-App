@@ -1,11 +1,11 @@
-const mongoose = require("mongoose");
+// Request bodies/queries/params are validated (types, enums, lengths, dates) by
+// validators/index.js before these run. What's left here are the rules that need the database.
 const Item = require("../models/item");
 const storage = require("../services/storage");
 const claimService = require("../services/claimService");
 const audit = require("../services/audit");
 const { notify } = require("../services/notify");
 const { MAX_FILES } = require("../middleware/upload");
-const { CATEGORIES, TYPES } = Item;
 
 // Fields the public may see about the poster
 const POSTER_FIELDS = "name isVerified";
@@ -16,115 +16,38 @@ const EDITABLE_FIELDS = [
   "description",
   "location",
   "date",
-  "images",
   "verificationQuestion",
   "verificationAnswer",
 ];
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const parseDate = (value) => {
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-};
-
-const toPositiveInt = (value, fallback) => {
-  const n = Number.parseInt(value, 10);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
-};
-
-// `images` may arrive as a JSON array, a JSON string (multipart) or repeated form fields
-const parseUrlList = (value) => {
-  if (value === undefined) return undefined;
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (trimmed === "") return [];
-    if (trimmed.startsWith("[")) {
-      try {
-        value = JSON.parse(trimmed);
-      } catch {
-        return null;
-      }
-    } else {
-      value = [trimmed];
-    }
-  }
-  return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : null;
-};
-
 const isOwnerOrAdmin = (item, user) =>
   user.role === "admin" || String(item.postedBy) === String(user.id);
 
 // Loads an item the public may see, or sends 404 and returns null
 const findVisibleItem = async (id, res) => {
-  const item = mongoose.isValidObjectId(id)
-    ? await Item.findOne({ _id: id, status: { $ne: "removed" } }).populate("postedBy", POSTER_FIELDS)
-    : null;
+  const item = await Item.findOne({ _id: id, status: { $ne: "removed" } }).populate("postedBy", POSTER_FIELDS);
   if (!item) res.status(404).json({ message: "Item not found" });
   return item;
 };
 
 // GET /api/items
 module.exports.listItems = async (req, res) => {
-  const { type, category, q, location, from, to, sort = "newest", status = "active" } = req.query;
-  const filter = {};
+  const { type, category, q, location, from, to, sort, status, page, limit } = req.query;
+  const filter = { status: status === "all" ? { $in: PUBLIC_STATUSES } : status };
 
-  if (type !== undefined) {
-    if (!TYPES.includes(type)) {
-      return res.status(400).json({ message: `type must be one of: ${TYPES.join(", ")}` });
-    }
-    filter.type = type;
-  }
-
-  if (category !== undefined) {
-    if (!CATEGORIES.includes(category)) {
-      return res.status(400).json({ message: `category must be one of: ${CATEGORIES.join(", ")}` });
-    }
-    filter.category = category;
-  }
-
-  if (status === "all") {
-    filter.status = { $in: PUBLIC_STATUSES };
-  } else if (PUBLIC_STATUSES.includes(status)) {
-    filter.status = status;
-  } else {
-    return res
-      .status(400)
-      .json({ message: `status must be one of: ${[...PUBLIC_STATUSES, "all"].join(", ")}` });
-  }
-
-  if (q && String(q).trim()) {
-    filter.$text = { $search: String(q).trim() };
-  }
-
-  if (location && String(location).trim()) {
-    filter.location = { $regex: escapeRegex(String(location).trim()), $options: "i" };
-  }
-
-  if (from !== undefined || to !== undefined) {
+  if (type) filter.type = type;
+  if (category) filter.category = category;
+  if (q) filter.$text = { $search: q };
+  if (location) filter.location = { $regex: escapeRegex(location), $options: "i" };
+  if (from || to) {
     filter.date = {};
-    if (from !== undefined) {
-      const d = parseDate(from);
-      if (!d) return res.status(400).json({ message: "Invalid from date" });
-      filter.date.$gte = d;
-    }
-    if (to !== undefined) {
-      const d = parseDate(to);
-      if (!d) return res.status(400).json({ message: "Invalid to date" });
-      // A bare date like 2026-12-01 means "up to the end of that day"
-      if (/^\d{4}-\d{2}-\d{2}$/.test(String(to))) d.setUTCHours(23, 59, 59, 999);
-      filter.date.$lte = d;
-    }
+    if (from) filter.date.$gte = from;
+    if (to) filter.date.$lte = to;
   }
 
-  if (!["newest", "oldest"].includes(sort)) {
-    return res.status(400).json({ message: "sort must be newest or oldest" });
-  }
   const direction = sort === "oldest" ? 1 : -1;
-
-  const limit = Math.min(toPositiveInt(req.query.limit, 12), 50);
-  const page = toPositiveInt(req.query.page, 1);
-
   const [items, total] = await Promise.all([
     Item.find(filter)
       .sort({ createdAt: direction, _id: direction })
@@ -182,25 +105,6 @@ module.exports.createItem = async (req, res) => {
   const { type, title, category, description, location, date } = req.body;
   const { verificationQuestion, verificationAnswer } = req.body;
 
-  if (!TYPES.includes(type)) {
-    return res.status(400).json({ message: 'type must be "lost" or "found"' });
-  }
-  if (!title || !category || !description || !location || !date) {
-    return res
-      .status(400)
-      .json({ message: "title, category, description, location and date are required" });
-  }
-  if (type === "found" && (!verificationQuestion || !verificationAnswer)) {
-    return res.status(400).json({
-      message: "Found items need a verificationQuestion and verificationAnswer",
-    });
-  }
-  if (req.body.images !== undefined) {
-    return res
-      .status(400)
-      .json({ message: 'Photos must be uploaded as files in the multipart field "photos"' });
-  }
-
   const item = new Item({
     type,
     title,
@@ -229,8 +133,7 @@ module.exports.createItem = async (req, res) => {
 
 // PATCH /api/items/:id — owner or admin
 module.exports.updateItem = async (req, res) => {
-  const { id } = req.params;
-  const item = mongoose.isValidObjectId(id) ? await Item.findById(id) : null;
+  const item = await Item.findById(req.params.id);
 
   if (!item || item.status === "removed") {
     return res.status(404).json({ message: "Item not found" });
@@ -249,40 +152,32 @@ module.exports.updateItem = async (req, res) => {
     EDITABLE_FIELDS.filter((f) => req.body[f] !== undefined).map((f) => [f, req.body[f]])
   );
 
-  if (Object.keys(updates).length === 0 && req.files.length === 0) {
+  if (Object.keys(updates).length === 0 && req.body.images === undefined && req.files.length === 0) {
     return res.status(400).json({
-      message: `Nothing to update. Editable fields: ${EDITABLE_FIELDS.join(", ")}, or new "photos"`,
+      message: `Nothing to update. Editable fields: ${EDITABLE_FIELDS.join(", ")}, images, or new "photos"`,
     });
   }
   if (item.type === "lost" && (updates.verificationQuestion || updates.verificationAnswer)) {
     return res.status(400).json({ message: "Lost items don't have a verification question" });
-  }
-  if (updates.verificationAnswer !== undefined && !String(updates.verificationAnswer).trim()) {
-    return res.status(400).json({ message: "verificationAnswer can't be empty" });
   }
 
   // `images` = which of the current photos to keep (and in what order).
   // New uploads in "photos" are added after them.
   const current = [...item.images];
   let kept = current;
-  if (updates.images !== undefined) {
-    kept = parseUrlList(updates.images);
-    if (!kept) {
-      return res.status(400).json({ message: "images must be a list of the item's current image URLs" });
-    }
-    if (kept.some((url) => !current.includes(url))) {
+  if (req.body.images !== undefined) {
+    if (req.body.images.some((url) => !current.includes(url))) {
       return res
         .status(400)
         .json({ message: 'images can only keep existing photos. Upload new ones in "photos"' });
     }
-    kept = [...new Set(kept)];
+    kept = [...new Set(req.body.images)];
   }
   if (kept.length + req.files.length > MAX_FILES) {
     return res.status(400).json({
       message: `An item can have at most ${MAX_FILES} photos (keeping ${kept.length}, adding ${req.files.length})`,
     });
   }
-  delete updates.images;
 
   item.set(updates);
   await item.validate(); // fail before uploading anything
@@ -302,10 +197,9 @@ module.exports.updateItem = async (req, res) => {
   return res.status(200).json({ message: "Item updated", item });
 };
 
-// DELETE /api/items/:id — owner or admin, soft delete
+// DELETE /api/items/:id — owner or admin, soft delete. Body: { reason } (optional)
 module.exports.deleteItem = async (req, res) => {
-  const { id } = req.params;
-  const item = mongoose.isValidObjectId(id) ? await Item.findById(id) : null;
+  const item = await Item.findById(req.params.id);
 
   if (!item || item.status === "removed") {
     return res.status(404).json({ message: "Item not found" });
@@ -314,7 +208,7 @@ module.exports.deleteItem = async (req, res) => {
     return res.status(403).json({ message: "You can only remove your own listings" });
   }
 
-  const reason = req.body.reason === undefined ? undefined : String(req.body.reason).trim();
+  const { reason } = req.body;
   const byAdmin = String(item.postedBy) !== String(req.user.id); // isOwnerOrAdmin passed
 
   item.status = "removed";

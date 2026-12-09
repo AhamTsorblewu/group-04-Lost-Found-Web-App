@@ -35,6 +35,11 @@ const errorHandler = (err, req, res, next) => {
     return res.status(400).json({ message: messages[err.code] || err.message });
   }
 
+  // Body bigger than the limit set in app.js
+  if (err.type === "entity.too.large") {
+    return res.status(413).json({ message: "Request body is too large" });
+  }
+
   // Malformed JSON body
   if (err.type === "entity.parse.failed") {
     return res.status(400).json({ message: "Malformed JSON body" });

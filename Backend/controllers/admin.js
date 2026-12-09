@@ -1,5 +1,5 @@
 // Admin-only endpoints. Mounted behind authMiddleware + requireRole("admin").
-const mongoose = require("mongoose");
+// Queries/bodies/params are validated by validators/index.js before these run.
 const AuditLog = require("../models/auditLog");
 const Claim = require("../models/claim");
 const Item = require("../models/item");
@@ -10,28 +10,18 @@ const { notify } = require("../services/notify");
 const storage = require("../services/storage");
 const { populateClaim, serializeClaim } = require("../utils/claimView");
 
-const { CATEGORIES, TYPES, STATUSES: ITEM_STATUSES } = Item;
+const { TYPES, STATUSES: ITEM_STATUSES } = Item;
 const { STATUSES: CLAIM_STATUSES } = Claim;
-const VERIFICATION_STATUSES = ["none", "pending", "approved", "rejected"];
 
-const toPositiveInt = (value, fallback) => {
-  const n = Number.parseInt(value, 10);
-  return Number.isInteger(n) && n > 0 ? n : fallback;
-};
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const contains = (q) => ({ $regex: escapeRegex(q), $options: "i" });
 
-const paging = (query) => {
-  const limit = Math.min(toPositiveInt(query.limit, 20), 100);
-  const page = toPositiveInt(query.page, 1);
-  return { limit, page, skip: (page - 1) * limit };
-};
-
-// Adds `key: value` to filter if value is allowed; returns an error message otherwise
-const addEnumFilter = (filter, key, value, allowed) => {
-  if (value === undefined) return null;
-  if (!allowed.includes(value)) return `${key} must be one of: ${allowed.join(", ")}`;
-  filter[key] = value;
-  return null;
+// Runs a paginated find + count and sends { [key]: docs, total, page, pages }
+const sendPage = async (res, key, model, filter, { page, limit }, { sort, populate, map } = {}) => {
+  let query = model.find(filter).sort(sort || { createdAt: -1, _id: -1 }).skip((page - 1) * limit).limit(limit);
+  if (populate) query = populate(query);
+  const [docs, total] = await Promise.all([query, model.countDocuments(filter)]);
+  return res.status(200).json({ [key]: map ? docs.map(map) : docs, total, page, pages: Math.ceil(total / limit) });
 };
 
 // Turns aggregate [{ _id: "x", count }] into { x: count } with every key present
@@ -78,68 +68,36 @@ module.exports.getStats = async (req, res) => {
 
 // GET /api/admin/items?type=&category=&status=&q=&page=&limit= — includes removed listings
 module.exports.listItems = async (req, res) => {
+  const { type, category, status, q } = req.query;
   const filter = {};
-  const error =
-    addEnumFilter(filter, "type", req.query.type, TYPES) ||
-    addEnumFilter(filter, "category", req.query.category, CATEGORIES) ||
-    addEnumFilter(filter, "status", req.query.status, ITEM_STATUSES);
-  if (error) return res.status(400).json({ message: error });
+  if (type) filter.type = type;
+  if (category) filter.category = category;
+  if (status) filter.status = status;
+  if (q) filter.$or = [{ title: contains(q) }, { ref: contains(q) }, { location: contains(q) }];
 
-  const q = String(req.query.q ?? "").trim();
-  if (q) {
-    const re = { $regex: escapeRegex(q), $options: "i" };
-    filter.$or = [{ title: re }, { ref: re }, { location: re }];
-  }
-
-  const { limit, page, skip } = paging(req.query);
-  const [items, total] = await Promise.all([
-    Item.find(filter)
-      .sort({ createdAt: -1, _id: -1 })
-      .skip(skip)
-      .limit(limit)
-      .populate("postedBy", "name email isVerified status"),
-    Item.countDocuments(filter),
-  ]);
-  return res.status(200).json({ items, total, page, pages: Math.ceil(total / limit) });
+  return sendPage(res, "items", Item, filter, req.query, {
+    populate: (query) => query.populate("postedBy", "name email isVerified status"),
+  });
 };
 
 // GET /api/admin/claims?status=&q=&page=&limit= — status=Disputed for the disputes screen
 module.exports.listClaims = async (req, res) => {
+  const { status, q } = req.query;
   const filter = {};
-  const error = addEnumFilter(filter, "status", req.query.status, CLAIM_STATUSES);
-  if (error) return res.status(400).json({ message: error });
+  if (status) filter.status = status;
+  if (q) filter.ref = contains(q);
 
-  const q = String(req.query.q ?? "").trim();
-  if (q) filter.ref = { $regex: escapeRegex(q), $options: "i" };
-
-  const { limit, page, skip } = paging(req.query);
-  // Disputes: oldest first, so the longest-waiting get handled first
-  const sort = filter.status === "Disputed" ? { "dispute.openedAt": 1 } : { createdAt: -1, _id: -1 };
-
-  const [claims, total] = await Promise.all([
-    populateClaim(Claim.find(filter).sort(sort).skip(skip).limit(limit)),
-    Claim.countDocuments(filter),
-  ]);
-  return res.status(200).json({
-    claims: claims.map((c) => serializeClaim(c, req.user)),
-    total,
-    page,
-    pages: Math.ceil(total / limit),
+  return sendPage(res, "claims", Claim, filter, req.query, {
+    // Disputes: oldest first, so the longest-waiting get handled first
+    sort: status === "Disputed" ? { "dispute.openedAt": 1 } : undefined,
+    populate: populateClaim,
+    map: (c) => serializeClaim(c, req.user),
   });
 };
 
 // PATCH /api/admin/claims/:ref/resolve — { outcome: "approve" | "reject" | "dismiss", note }
 module.exports.resolveDispute = async (req, res) => {
-  const { outcome } = req.body;
-  const note = String(req.body.note ?? "").trim();
-
-  if (!["approve", "reject", "dismiss"].includes(outcome)) {
-    return res.status(400).json({ message: 'outcome must be "approve", "reject" or "dismiss"' });
-  }
-  if (note.length < 5) {
-    return res.status(400).json({ message: "Explain the decision in a note (at least 5 characters)" });
-  }
-
+  const { outcome, note } = req.body;
   const claim = await claimService.findClaimFor(req.params.ref, req.user);
   const updated = await claimService.resolveDispute({ claim, admin: req.user, outcome, note });
 
@@ -149,48 +107,28 @@ module.exports.resolveDispute = async (req, res) => {
     .json({ message: `Dispute resolved: claim is now ${updated.status}`, claim: serializeClaim(populated, req.user) });
 };
 
-// GET /api/admin/users?status=&verification=&q=&page=&limit=
+// GET /api/admin/users?status=&verification=&role=&q=&page=&limit=
 module.exports.listUsers = async (req, res) => {
+  const { status, verification, role, q } = req.query;
   const filter = {};
-  let error = addEnumFilter(filter, "status", req.query.status, ["active", "suspended"]);
-  if (!error && req.query.verification !== undefined) {
-    if (!VERIFICATION_STATUSES.includes(req.query.verification)) {
-      error = `verification must be one of: ${VERIFICATION_STATUSES.join(", ")}`;
-    } else {
-      filter["verification.status"] = req.query.verification;
-    }
-  }
-  if (!error && req.query.role !== undefined) error = addEnumFilter(filter, "role", req.query.role, ["user", "admin"]);
-  if (error) return res.status(400).json({ message: error });
+  if (status) filter.status = status;
+  if (verification) filter["verification.status"] = verification;
+  if (role) filter.role = role;
+  if (q) filter.$or = [{ name: contains(q) }, { email: contains(q) }, { studentId: contains(q) }];
 
-  const q = String(req.query.q ?? "").trim();
-  if (q) {
-    const re = { $regex: escapeRegex(q), $options: "i" };
-    filter.$or = [{ name: re }, { email: re }, { studentId: re }];
-  }
-
-  const { limit, page, skip } = paging(req.query);
-  const [users, total] = await Promise.all([
-    User.find(filter).sort({ createdAt: -1, _id: -1 }).skip(skip).limit(limit),
-    User.countDocuments(filter),
-  ]);
-  return res.status(200).json({ users, total, page, pages: Math.ceil(total / limit) });
+  return sendPage(res, "users", User, filter, req.query);
 };
 
 // GET /api/admin/verifications?status=pending — the verification queue (oldest first)
 module.exports.listVerifications = async (req, res) => {
-  const status = req.query.status ?? "pending";
-  if (!VERIFICATION_STATUSES.includes(status)) {
-    return res.status(400).json({ message: `status must be one of: ${VERIFICATION_STATUSES.join(", ")}` });
-  }
-  const users = await User.find({ role: "user", "verification.status": status })
+  const users = await User.find({ role: "user", "verification.status": req.query.status })
     .sort({ "verification.submittedAt": 1 })
     .populate("verification.reviewedBy", "name");
   return res.status(200).json({ users });
 };
 
 const findStudent = async (id, res) => {
-  const user = mongoose.isValidObjectId(id) ? await User.findById(id) : null;
+  const user = await User.findById(id);
   if (!user || user.role !== "user") {
     res.status(404).json({ message: "User not found" });
     return null;
@@ -208,16 +146,7 @@ module.exports.getVerificationDocument = async (req, res) => {
 
 // PATCH /api/admin/verifications/:userId — { decision: "approve" | "reject", note }
 module.exports.reviewVerification = async (req, res) => {
-  const { decision } = req.body;
-  const note = req.body.note === undefined ? undefined : String(req.body.note).trim();
-
-  if (!["approve", "reject"].includes(decision)) {
-    return res.status(400).json({ message: 'decision must be "approve" or "reject"' });
-  }
-  if (decision === "reject" && !note) {
-    return res.status(400).json({ message: "Tell the student why in a note, so they can fix it" });
-  }
-
+  const { decision, note } = req.body;
   const user = await findStudent(req.params.userId, res);
   if (!user) return;
 
@@ -258,23 +187,15 @@ module.exports.reviewVerification = async (req, res) => {
 
 // GET /api/admin/audit?action=&targetType=&actor=&page=&limit=
 module.exports.listAudit = async (req, res) => {
+  const { action, targetType, actor } = req.query;
   const filter = {};
-  const error = addEnumFilter(filter, "targetType", req.query.targetType, ["user", "item", "claim"]);
-  if (error) return res.status(400).json({ message: error });
+  if (targetType) filter.targetType = targetType;
+  if (actor) filter.actor = actor;
+  // "claim" matches claim.approved, claim.rejected...; "claim.approved" matches exactly
+  if (action) filter.action = { $regex: `^${escapeRegex(action)}(\\.|$)` };
 
-  if (req.query.action) {
-    // "claim" matches claim.approved, claim.rejected...; "claim.approved" matches exactly
-    filter.action = { $regex: `^${escapeRegex(String(req.query.action))}(\\.|$)` };
-  }
-  if (req.query.actor !== undefined) {
-    if (!mongoose.isValidObjectId(req.query.actor)) return res.status(400).json({ message: "Invalid actor id" });
-    filter.actor = req.query.actor;
-  }
-
-  const { limit, page, skip } = paging(req.query);
-  const [entries, total] = await Promise.all([
-    AuditLog.find(filter).sort({ at: -1, _id: -1 }).skip(skip).limit(limit).populate("actor", "name email role"),
-    AuditLog.countDocuments(filter),
-  ]);
-  return res.status(200).json({ entries, total, page, pages: Math.ceil(total / limit) });
+  return sendPage(res, "entries", AuditLog, filter, req.query, {
+    sort: { at: -1, _id: -1 },
+    populate: (query) => query.populate("actor", "name email role"),
+  });
 };
