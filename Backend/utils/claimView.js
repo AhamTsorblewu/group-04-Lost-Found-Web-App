@@ -1,0 +1,70 @@
+// How a claim is loaded and shown, depending on who is looking at it.
+// Used by the claims controller and the admin controller.
+const CONTACT_RELEASED = ["Approved", "Returned"];
+const ITEM_FIELDS = "ref type title category images status location date verificationQuestion";
+const PERSON_FIELDS = "name isVerified email phone";
+
+const populateClaim = (query) =>
+  query
+    .populate("item", ITEM_FIELDS)
+    .populate("claimant", PERSON_FIELDS)
+    .populate("finder", PERSON_FIELDS)
+    .populate("history.by", "name")
+    .populate("dispute.openedBy", "name")
+    .populate("dispute.resolvedBy", "name");
+
+const person = (u) => (u ? { _id: u._id, name: u.name, isVerified: u.isVerified } : null);
+const contact = (u) => (u ? { name: u.name, email: u.email, phone: u.phone } : null);
+const nameRef = (u) => (u ? { _id: u._id, name: u.name } : null);
+
+const serializeClaim = (claim, user) => {
+  const id = String(user.id);
+  const isFinder = String(claim.finder?._id ?? claim.finder) === id;
+  const isClaimant = String(claim.claimant?._id ?? claim.claimant) === id;
+  const isAdmin = user.role === "admin";
+  const viewerRole = isClaimant ? "claimant" : isFinder ? "finder" : "admin";
+
+  const out = {
+    _id: claim._id,
+    ref: claim.ref,
+    status: claim.status,
+    viewerRole,
+    item: claim.item,
+    claimant: person(claim.claimant),
+    finder: person(claim.finder),
+    answer: claim.answer,
+    details: claim.details,
+    proofFiles: claim.proofFiles.map((_, i) => ({ index: i, url: `/api/claims/${claim.ref}/proof/${i}` })),
+    history: claim.history.map((h) => ({ status: h.status, at: h.at, by: nameRef(h.by), note: h.note })),
+    createdAt: claim.createdAt,
+    updatedAt: claim.updatedAt,
+  };
+
+  if (claim.dispute) {
+    const d = claim.dispute;
+    out.dispute = {
+      openedBy: nameRef(d.openedBy),
+      reason: d.reason,
+      openedAt: d.openedAt,
+      outcome: d.outcome,
+      resolvedBy: nameRef(d.resolvedBy),
+      resolvedAt: d.resolvedAt,
+      resolutionNote: d.resolutionNote,
+    };
+    if (isAdmin) out.dispute.previousStatus = d.previousStatus;
+  }
+
+  // The claimant is never told whether their answer matched
+  if (isFinder || isAdmin) out.answerMatches = claim.answerMatches;
+
+  // Contact details are released to the other party only once the claim is approved
+  if (isAdmin) {
+    out.contacts = { claimant: contact(claim.claimant), finder: contact(claim.finder) };
+  } else if (CONTACT_RELEASED.includes(claim.status)) {
+    out.contact = contact(isClaimant ? claim.finder : claim.claimant);
+  }
+
+  return out;
+};
+
+module.exports = { populateClaim, serializeClaim };
