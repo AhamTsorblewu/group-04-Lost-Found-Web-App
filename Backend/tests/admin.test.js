@@ -43,6 +43,25 @@ describe("admin access", () => {
       last7Days: { newItems: 2 },
     });
   });
+
+  test("daily activity covers the last 7 days, oldest first, with zeros filled in", async () => {
+    const admin = await createAdmin();
+    const finder = await createUser();
+    const claimant = await createUser();
+    const item = await postItem(finder, foundItem());
+    await postItem(finder, lostItem());
+    const claim = await postClaim(claimant, item._id);
+    await review(finder, claim.ref, "approve");
+    await api().patch(`/api/claims/${claim.ref}/returned`).set(finder.auth);
+
+    const { daily } = (await api().get("/api/admin/stats").set(admin.auth)).body.data;
+    expect(daily).toHaveLength(7);
+    const dates = daily.map((d) => d.date);
+    expect(dates).toEqual([...dates].sort());
+    expect(daily[6].date).toBe(new Date().toISOString().slice(0, 10));
+    expect(daily[6]).toEqual({ date: daily[6].date, posted: 2, returned: 1 });
+    expect(daily.slice(0, 6).every((d) => d.posted === 0 && d.returned === 0)).toBe(true);
+  });
 });
 
 describe("resolving disputes", () => {

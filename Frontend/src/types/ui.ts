@@ -23,6 +23,8 @@ export type Route =
   | "admin"
   | "admin-items"
   | "admin-claims"
+  | "admin-users"
+  | "admin-verifications"
   | "dispute"
   | "audit";
 

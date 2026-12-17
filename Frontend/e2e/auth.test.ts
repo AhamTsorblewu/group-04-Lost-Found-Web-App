@@ -92,7 +92,7 @@ test("only administrators get the admin screens and menu entry", async () => {
   await app.signIn(student.page, user.email, user.password);
   await student.page.getByRole("button", { name: "Profile menu" }).click();
   assert.equal(await student.page.getByRole("button", { name: "Admin", exact: true }).count(), 0);
-  for (const route of ["admin", "admin-items", "admin-claims", "dispute", "audit"]) {
+  for (const route of ["admin", "admin-items", "admin-claims", "admin-users", "admin-verifications", "dispute", "audit"]) {
     await student.page.goto(`${app.url}/#${route}`);
     await student.page.getByText("Administrators only").waitFor();
     assert.equal(await student.page.locator(".admin-shell").count(), 0, route);

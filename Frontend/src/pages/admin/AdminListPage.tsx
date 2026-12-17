@@ -1,9 +1,81 @@
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { keepPreviousData } from "@tanstack/react-query";
+import { useState } from "react";
+import { adminRemoveItem, getAdminStats, listAdminClaims, listAdminItems } from "../../api/admin";
+import { errorMessage } from "../../api/client";
 import { AdminShell } from "../../components/AdminShell";
-import { AdminTable } from "../../components/AdminTable";
+import { ClaimsTable, ItemsTable } from "../../components/AdminTables";
+import { FormField } from "../../components/FormField";
 import { Icon } from "../../components/Icon";
+import { Modal } from "../../components/Modal";
+import { Pagination } from "../../components/Pagination";
+import { Banner, EmptyState, ErrorState, Loading } from "../../components/States";
 import { Stat } from "../../components/Stat";
+import { useDebounced } from "../../hooks/useDebounced";
+import { invalidateActivity } from "../../lib/queryClient";
+import { CATEGORIES, CLAIM_STATUSES, type Category, type ClaimStatus, type Item, type ItemStatus, type ItemType } from "../../types/api";
 
-export function AdminListPage({ kind }: { kind: "items" | "claims" }) {
+const ITEM_STATUSES: ItemStatus[] = ["active", "claimed", "returned", "removed"];
+const n = (value: number) => value.toLocaleString("en-US");
+
+export function AdminListPage({
+  kind,
+  initialQuery = "",
+}: {
+  kind: "items" | "claims";
+  initialQuery?: string;
+}) {
+  const [search, setSearch] = useState(initialQuery);
+  const q = useDebounced(search.trim());
+  const [status, setStatus] = useState("");
+  const [category, setCategory] = useState("");
+  const [type, setType] = useState("");
+  const [page, setPage] = useState(1);
+  const [removing, setRemoving] = useState<Item | null>(null);
+  const [reason, setReason] = useState("");
+  const [removed, setRemoved] = useState("");
+
+  const stats = useQuery({ queryKey: ["admin", "stats"], queryFn: getAdminStats });
+  const itemList = useQuery({
+    queryKey: ["admin", "items", { q, status, category, type, page }],
+    queryFn: () =>
+      listAdminItems({
+        q: q || undefined,
+        status: (status || undefined) as ItemStatus | undefined,
+        category: (category || undefined) as Category | undefined,
+        type: (type || undefined) as ItemType | undefined,
+        page,
+      }),
+    placeholderData: keepPreviousData,
+    enabled: kind === "items",
+  });
+  const claimList = useQuery({
+    queryKey: ["admin", "claims", { q, status, page }],
+    queryFn: () =>
+      listAdminClaims({ q: q || undefined, status: (status || undefined) as ClaimStatus | undefined, page }),
+    placeholderData: keepPreviousData,
+    enabled: kind === "claims",
+  });
+  const list = kind === "items" ? itemList : claimList;
+
+  const remove = useMutation({
+    mutationFn: () => adminRemoveItem(removing!._id, reason.trim() || undefined),
+    onSuccess: async () => {
+      await invalidateActivity();
+      setRemoved(`${removing!.ref} was removed and its owner has been told.`);
+      setRemoving(null);
+      setReason("");
+    },
+  });
+
+  const s = stats.data;
+  const pages = list.data?.pages ?? 1;
+  const loaded = kind === "items" ? itemList.data?.items : claimList.data?.claims;
+  const filter = (set: (value: string) => void) => (e: { target: { value: string } }) => {
+    set(e.target.value);
+    setPage(1);
+  };
+
   return (
     <AdminShell
       route={kind === "items" ? "admin-items" : "admin-claims"}
@@ -14,50 +86,107 @@ export function AdminListPage({ kind }: { kind: "items" | "claims" }) {
           : "Oversee claims and intervene when disputes or escalations require attention."
       }
     >
-      <div className="stats-grid admin-summary">
-        {kind === "items" ? (
-          <>
-            <Stat label="All Listings" value="1,842" />
-            <Stat label="Active" value="286" />
-            <Stat label="Returned" value="1,248" />
-            <Stat label="Flagged" value="7" tone="danger" />
-          </>
-        ) : (
-          <>
-            <Stat label="All Claims" value="2,106" />
-            <Stat label="Pending" value="42" />
-            <Stat label="Approved" value="1,684" />
-            <Stat label="Disputed" value="3" tone="danger" />
-          </>
-        )}
-      </div>
+      {s && (
+        <div className="stats-grid admin-summary">
+          {kind === "items" ? (
+            <>
+              <Stat label="All Listings" value={n(s.items.byType.lost + s.items.byType.found)} />
+              <Stat label="Active" value={n(s.items.byStatus.active)} />
+              <Stat label="Returned" value={n(s.items.byStatus.returned)} />
+              <Stat label="Removed" value={n(s.items.byStatus.removed)} tone="danger" />
+            </>
+          ) : (
+            <>
+              <Stat label="All Claims" value={n(Object.values(s.claims.byStatus).reduce((a, b) => a + b, 0))} />
+              <Stat label="Pending" value={n(s.claims.byStatus.Pending + s.claims.byStatus["Under Review"])} />
+              <Stat label="Approved" value={n(s.claims.byStatus.Approved + s.claims.byStatus.Returned)} />
+              <Stat label="Disputed" value={n(s.claims.openDisputes)} tone="danger" />
+            </>
+          )}
+        </div>
+      )}
+      {removed && <Banner tone="success">{removed}</Banner>}
       <div className="table-card">
         <div className="table-tools">
           <div className="mini-search">
             <Icon name="search" />
-            <input placeholder={`Search ${kind}...`} />
+            <input
+              placeholder={kind === "items" ? "Search title, reference or location..." : "Search by claim reference..."}
+              aria-label={`Search ${kind}`}
+              value={search}
+              onChange={filter(setSearch)}
+            />
           </div>
           <div>
-            <select>
-              <option>All statuses</option>
+            <select aria-label="Filter by status" value={status} onChange={filter(setStatus)}>
+              <option value="">All statuses</option>
+              {(kind === "items" ? ITEM_STATUSES : CLAIM_STATUSES).map((value) => (
+                <option key={value} value={value}>
+                  {value.charAt(0).toUpperCase() + value.slice(1)}
+                </option>
+              ))}
             </select>
-            <select>
-              <option>All categories</option>
-            </select>
-            <select>
-              <option>Newest first</option>
-            </select>
+            {kind === "items" && (
+              <>
+                <select aria-label="Filter by category" value={category} onChange={filter(setCategory)}>
+                  <option value="">All categories</option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
+                </select>
+                <select aria-label="Filter by type" value={type} onChange={filter(setType)}>
+                  <option value="">Lost and found</option>
+                  <option value="found">Found</option>
+                  <option value="lost">Lost</option>
+                </select>
+              </>
+            )}
           </div>
         </div>
-        <AdminTable type={kind} />
-        <div className="pagination">
-          <button>Previous</button>
-          <button className="active">1</button>
-          <button>2</button>
-          <button>3</button>
-          <button>Next</button>
-        </div>
+        {list.isError ? (
+          <ErrorState error={list.error} onRetry={() => list.refetch()} />
+        ) : !loaded ? (
+          <Loading />
+        ) : loaded.length === 0 ? (
+          <EmptyState icon="search" title="Nothing matches" text="Try a different search or filter." />
+        ) : kind === "items" ? (
+          <ItemsTable items={itemList.data!.items} onRemove={setRemoving} />
+        ) : (
+          <ClaimsTable claims={claimList.data!.claims} />
+        )}
+        <Pagination page={page} pages={pages} onChange={setPage} />
       </div>
+      {removing && (
+        <Modal title="Remove this listing?" onClose={() => !remove.isPending && setRemoving(null)}>
+          <div className="modal-item">
+            <span>
+              <b>{removing.title}</b>
+              <small>{removing.ref}</small>
+            </span>
+          </div>
+          <p>
+            The listing disappears for everyone and open claims on it are rejected. The owner is
+            notified and this is recorded in the audit log.
+          </p>
+          <FormField label="Reason (shared with the owner)">
+            <textarea
+              className="short"
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </FormField>
+          {remove.isError && <Banner tone="error">{errorMessage(remove.error)}</Banner>}
+          <div className="modal-actions">
+            <button className="btn btn-secondary" disabled={remove.isPending} onClick={() => setRemoving(null)}>
+              Cancel
+            </button>
+            <button className="btn btn-danger" disabled={remove.isPending} onClick={() => remove.mutate()}>
+              {remove.isPending ? "Removing…" : "Remove listing"}
+            </button>
+          </div>
+        </Modal>
+      )}
     </AdminShell>
   );
 }

@@ -2391,6 +2391,9 @@ tbody tr.attention {
 .admin-grid .panel {
   margin: 0;
 }
+.admin-grid > * {
+  min-width: 0;
+}
 .admin-grid .span-2 {
   grid-column: span 2;
 }
@@ -3353,4 +3356,24 @@ tbody tr.attention {
     margin-left: -16px;
     margin-right: -16px;
   }
+}
+
+.table-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.table-action.danger-action {
+  color: var(--red);
+}
+.live-chip.down {
+  color: var(--red);
+  background: #fef2f2;
+}
+.live-chip.down i {
+  background: var(--red);
+}
+
+.evidence + .claim-text {
+  margin-top: 14px;
 }

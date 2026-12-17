@@ -28,6 +28,38 @@ const sendPage = async (res, key, model, filter, { page, limit }, { sort, popula
 const countsBy = (rows, keys) =>
   Object.fromEntries(keys.map((k) => [k, rows.find((r) => r._id === k)?.count || 0]));
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+const dayKey = (date) => date.toISOString().slice(0, 10);
+
+// Items posted and claims returned on each of the last 7 UTC days (today last), zeros included
+const dailyActivity = async () => {
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  const from = new Date(today.getTime() - 6 * DAY_MS);
+  const perDay = (field) => ({ $dateToString: { format: "%Y-%m-%d", date: field, timezone: "UTC" } });
+
+  const [posted, returned] = await Promise.all([
+    Item.aggregate([
+      { $match: { createdAt: { $gte: from } } },
+      { $group: { _id: perDay("$createdAt"), count: { $sum: 1 } } },
+    ]),
+    Claim.aggregate([
+      { $unwind: "$history" },
+      { $match: { "history.status": "Returned", "history.at": { $gte: from } } },
+      { $group: { _id: perDay("$history.at"), count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = dayKey(new Date(from.getTime() + i * DAY_MS));
+    return {
+      date,
+      posted: posted.find((r) => r._id === date)?.count || 0,
+      returned: returned.find((r) => r._id === date)?.count || 0,
+    };
+  });
+};
+
 // GET /api/admin/stats — dashboard numbers
 module.exports.getStats = async (req, res) => {
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
@@ -63,6 +95,7 @@ module.exports.getStats = async (req, res) => {
     items: { byStatus: countsBy(itemsByStatus, ITEM_STATUSES), byType: countsBy(itemsByType, TYPES) },
     claims: { byStatus: claims, openDisputes: claims.Disputed },
     last7Days: { newItems, newClaims, itemsReturned: returnedThisWeek },
+    daily: await dailyActivity(),
   });
 };
 

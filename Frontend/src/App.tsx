@@ -21,6 +21,8 @@ import { Systems } from "./pages/Systems";
 import { Verification } from "./pages/Verification";
 import { AdminDashboard } from "./pages/admin/AdminDashboard";
 import { AdminListPage } from "./pages/admin/AdminListPage";
+import { AdminUsers } from "./pages/admin/AdminUsers";
+import { AdminVerifications } from "./pages/admin/AdminVerifications";
 import { AuditLog } from "./pages/admin/AuditLog";
 import { DisputeReview } from "./pages/admin/DisputeReview";
 import type { Route } from "./types/ui";
@@ -43,7 +45,15 @@ const USER_ROUTES: Route[] = [
   "received",
   "review",
 ];
-const ADMIN_ROUTES: Route[] = ["admin", "admin-items", "admin-claims", "dispute", "audit"];
+const ADMIN_ROUTES: Route[] = [
+  "admin",
+  "admin-items",
+  "admin-claims",
+  "admin-users",
+  "admin-verifications",
+  "dispute",
+  "audit",
+];
 
 export default function App() {
   const [location, setLocation] = useState(window.location.hash || "#home");
@@ -103,11 +113,15 @@ export default function App() {
       case "admin":
         return <AdminDashboard />;
       case "admin-items":
-        return <AdminListPage kind="items" />;
+        return <AdminListPage key={location} kind="items" initialQuery={params.get("q") ?? ""} />;
       case "admin-claims":
-        return <AdminListPage kind="claims" />;
+        return <AdminListPage key={location} kind="claims" initialQuery={params.get("q") ?? ""} />;
+      case "admin-users":
+        return <AdminUsers key={location} initialQuery={params.get("q") ?? ""} />;
+      case "admin-verifications":
+        return <AdminVerifications />;
       case "dispute":
-        return <DisputeReview />;
+        return <DisputeReview claimRef={params.get("ref")} />;
       case "audit":
         return <AuditLog />;
       case "systems":

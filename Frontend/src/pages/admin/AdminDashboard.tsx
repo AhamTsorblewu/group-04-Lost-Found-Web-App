@@ -1,123 +1,190 @@
+import { useQuery } from "@tanstack/react-query";
+import { listAdminClaims, listAdminItems, getAdminStats, listAudit } from "../../api/admin";
 import { AdminShell } from "../../components/AdminShell";
-import { AdminTable } from "../../components/AdminTable";
+import { ItemsTable } from "../../components/AdminTables";
 import { Icon } from "../../components/Icon";
+import { EmptyState, ErrorState, Loading } from "../../components/States";
 import { Stat } from "../../components/Stat";
+import { actionIcon, actionLabel, chartScale, weekday } from "../../lib/admin";
+import { formatDate, plural, timeAgo } from "../../lib/format";
 import { go } from "../../lib/router";
-import { claimRows } from "../../mocks/data";
+
+const n = (value: number) => value.toLocaleString("en-US");
 
 export function AdminDashboard() {
+  const stats = useQuery({ queryKey: ["admin", "stats"], queryFn: getAdminStats });
+  const disputes = useQuery({
+    queryKey: ["admin", "claims", "disputed-preview"],
+    queryFn: () => listAdminClaims({ status: "Disputed", limit: 3 }),
+  });
+  const recent = useQuery({
+    queryKey: ["admin", "items", "recent"],
+    queryFn: () => listAdminItems({ limit: 3 }),
+  });
+  const activity = useQuery({
+    queryKey: ["admin", "audit", "recent"],
+    queryFn: () => listAudit({ limit: 4 }),
+  });
+
+  const s = stats.data;
+  const scale = s && chartScale(s.daily);
+
   return (
     <AdminShell
       route="admin"
       title="Overview"
       subtitle="Monitor platform activity, claims and campus recovery outcomes."
     >
-      <div className="admin-stats">
-        <Stat label="Total Items" value="1,842" note="+12 this week" tone="plum" />
-        <Stat label="Active Listings" value="286" note="15 need review" />
-        <Stat label="Claims Awaiting Review" value="42" note="8 over 24 hours" />
-        <Stat label="Items Returned" value="1,248" note="67.8% recovery rate" />
-        <Stat label="Disputed Claims" value="3" note="Requires attention" tone="danger" />
-      </div>
-      <div className="admin-grid">
-        <section className="panel span-2">
-          <div className="section-head">
-            <div>
-              <h2>Recovery activity</h2>
-              <p>Items posted and returned over the last 7 days</p>
-            </div>
-            <select>
-              <option>Last 7 days</option>
-            </select>
+      {stats.isError ? (
+        <ErrorState error={stats.error} onRetry={() => stats.refetch()} />
+      ) : !s || !scale ? (
+        <Loading label="Loading statistics…" />
+      ) : (
+        <>
+          <div className="admin-stats">
+            <Stat
+              label="Total Items"
+              value={n(s.items.byType.lost + s.items.byType.found)}
+              note={`+${s.last7Days.newItems} this week`}
+              tone="plum"
+            />
+            <Stat label="Active Listings" value={n(s.items.byStatus.active)} />
+            <Stat
+              label="Claims Awaiting Review"
+              value={n(s.claims.byStatus.Pending + s.claims.byStatus["Under Review"])}
+              note={`${s.last7Days.newClaims} new this week`}
+            />
+            <Stat
+              label="Items Returned"
+              value={n(s.items.byStatus.returned)}
+              note={`${s.last7Days.itemsReturned} this week`}
+            />
+            <Stat
+              label="Disputed Claims"
+              value={n(s.claims.openDisputes)}
+              note={s.claims.openDisputes ? "Requires attention" : undefined}
+              tone="danger"
+            />
           </div>
-          <div className="chart">
-            <div className="chart-y">
-              <span>60</span>
-              <span>40</span>
-              <span>20</span>
-              <span>0</span>
-            </div>
-            <div className="bars">
-              {[42, 55, 38, 62, 48, 70, 58].map((h, i) => (
-                <div key={i}>
-                  <span className="bar-a" style={{ height: `${h}%` }} />
-                  <span className="bar-b" style={{ height: `${h * 0.62}%` }} />
-                  <small>{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i]}</small>
-                </div>
-              ))}
-            </div>
-          </div>
-          <div className="chart-legend">
-            <span>
-              <i className="a" />
-              Items posted
-            </span>
-            <span>
-              <i className="b" />
-              Items returned
-            </span>
-          </div>
-        </section>
-        <section className="panel">
-          <div className="section-head">
-            <h2>Dispute alerts</h2>
-            <button className="text-link" onClick={() => go("dispute")}>
-              View all
-            </button>
-          </div>
-          {claimRows
-            .filter((r) => r.status === "Disputed")
-            .concat(claimRows.slice(0, 2))
-            .map((r, i) => (
-              <div className="alert-row" key={r.ref + i}>
-                <span>
-                  <Icon name="alert" />
-                </span>
+          <div className="admin-grid">
+            <section className="panel span-2">
+              <div className="section-head">
                 <div>
-                  <b>{r.ref}</b>
-                  <p>{i === 0 ? "Finder decision challenged" : "Review deadline approaching"}</p>
-                  <small>{i + 1} hours ago</small>
+                  <h2>Recovery activity</h2>
+                  <p>Items posted and returned over the last 7 days</p>
                 </div>
-                <button onClick={() => go("dispute")}>
-                  <Icon name="chevron" />
+                <select aria-label="Period" disabled>
+                  <option>Last 7 days</option>
+                </select>
+              </div>
+              <div className="chart">
+                <div className="chart-y">
+                  {scale.ticks.map((tick) => (
+                    <span key={tick}>{tick}</span>
+                  ))}
+                </div>
+                <div className="bars">
+                  {s.daily.map((day) => (
+                    <div key={day.date} title={`${formatDate(day.date)}: ${day.posted} posted, ${day.returned} returned`}>
+                      <span className="bar-a" style={{ height: `${(day.posted / scale.top) * 100}%` }} />
+                      <span className="bar-b" style={{ height: `${(day.returned / scale.top) * 100}%` }} />
+                      <small>{weekday(day.date)}</small>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <div className="chart-legend">
+                <span>
+                  <i className="a" />
+                  Items posted
+                </span>
+                <span>
+                  <i className="b" />
+                  Items returned
+                </span>
+                {scale.empty && <span>No activity in the last 7 days</span>}
+              </div>
+            </section>
+            <section className="panel">
+              <div className="section-head">
+                <h2>Dispute alerts</h2>
+                <button className="text-link" onClick={() => go("dispute")}>
+                  View all
                 </button>
               </div>
-            ))}
-        </section>
-        <section className="panel span-2">
-          <div className="section-head">
-            <h2>Recent listings</h2>
-            <button className="text-link" onClick={() => go("admin-items")}>
-              Manage listings
-            </button>
+              {disputes.isPending ? (
+                <Loading />
+              ) : disputes.isError ? (
+                <ErrorState error={disputes.error} onRetry={() => disputes.refetch()} />
+              ) : disputes.data.claims.length === 0 ? (
+                <p className="muted-note">No disputes are waiting for review.</p>
+              ) : (
+                disputes.data.claims.map((claim) => (
+                  <div className="alert-row" key={claim.ref}>
+                    <span>
+                      <Icon name="alert" />
+                    </span>
+                    <div>
+                      <b>{claim.ref}</b>
+                      <p>{claim.dispute?.reason.slice(0, 70)}</p>
+                      <small>{timeAgo(claim.dispute?.openedAt)}</small>
+                    </div>
+                    <button aria-label={`Open ${claim.ref}`} onClick={() => go("dispute", { ref: claim.ref })}>
+                      <Icon name="chevron" />
+                    </button>
+                  </div>
+                ))
+              )}
+            </section>
+            <section className="panel span-2">
+              <div className="section-head">
+                <h2>Recent listings</h2>
+                <button className="text-link" onClick={() => go("admin-items")}>
+                  Manage listings
+                </button>
+              </div>
+              {recent.isPending ? (
+                <Loading />
+              ) : recent.isError ? (
+                <ErrorState error={recent.error} onRetry={() => recent.refetch()} />
+              ) : recent.data.items.length === 0 ? (
+                <p className="muted-note">No listings yet.</p>
+              ) : (
+                <ItemsTable items={recent.data.items} compact />
+              )}
+            </section>
+            <section className="panel">
+              <div className="section-head">
+                <h2>Recent activity</h2>
+                <button className="text-link" onClick={() => go("audit")}>
+                  Audit log
+                </button>
+              </div>
+              {activity.isPending ? (
+                <Loading />
+              ) : activity.isError ? (
+                <ErrorState error={activity.error} onRetry={() => activity.refetch()} />
+              ) : activity.data.entries.length === 0 ? (
+                <EmptyState icon="list" title="Nothing yet" text="Platform activity will appear here." />
+              ) : (
+                activity.data.entries.map((entry) => (
+                  <div className="activity-mini" key={entry._id}>
+                    <span className="activity-icon">
+                      <Icon name={actionIcon(entry.action)} />
+                    </span>
+                    <span>
+                      <b>{actionLabel(entry.action)}</b>
+                      <small>
+                        {entry.targetRef ?? plural(1, "record")} · {timeAgo(entry.at)}
+                      </small>
+                    </span>
+                  </div>
+                ))
+              )}
+            </section>
           </div>
-          <AdminTable type="items" short />
-        </section>
-        <section className="panel">
-          <div className="section-head">
-            <h2>Recent activity</h2>
-            <button className="text-link" onClick={() => go("audit")}>
-              Audit log
-            </button>
-          </div>
-          {[
-            ["check", "Claim approved", "CLM-10512 · 8 min ago"],
-            ["plus", "Item posted", "FND-24081 · 24 min ago"],
-            ["alert", "Claim disputed", "CLM-10472 · 1 hr ago"],
-            ["check", "Item returned", "FND-23964 · 2 hrs ago"],
-          ].map((x) => (
-            <div className="activity-mini" key={x[1]}>
-              <span className="activity-icon">
-                <Icon name={x[0]} />
-              </span>
-              <span>
-                <b>{x[1]}</b>
-                <small>{x[2]}</small>
-              </span>
-            </div>
-          ))}
-        </section>
-      </div>
+        </>
+      )}
     </AdminShell>
   );
 }
