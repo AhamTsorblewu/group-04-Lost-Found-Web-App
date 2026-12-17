@@ -25,6 +25,7 @@ browser ──► Vite (dev/preview) or your web server ──► /api, /uploads
 | Folder | What lives there |
 | --- | --- |
 | `api/` | A typed client (`client.ts`: JSON and multipart, envelopes, `ApiError` with field errors) and one module per backend area (`auth`, `items`, `claims`, `notifications`, `users`, `admin`, `stats`). |
+| `config/` | `AppConfig` loads the backend's rules from `GET /api/config` once and provides them to every screen (`useConfig()`). |
 | `auth/` | `AuthProvider` (reads `/auth/me`, sign in/out, expired-session notice) and `RequireRole`. |
 | `hooks/`, `lib/` | Data hooks, formatting, router, upload validation, claim/notification/admin helpers. |
 | `components/` | Shared components, including `States` (loading, empty, error) and the admin tables. |
@@ -55,6 +56,14 @@ screens from rendering.
    trends.
 7. **Dev-only screen.** "System states" (`#systems`) shows the loading/empty/error designs and is
    only reachable in development builds.
+8. **The backend owns the application's rules; the frontend reads them.** Categories, statuses,
+   field lengths, upload limits, which claims are open or disputable and the registration options
+   are defined once in `Backend/config/constants.js` and served at `GET /api/config`. The frontend
+   fetches them before it renders (`config/AppConfig.tsx`, `useConfig()`), so a limit changed in
+   the backend is the limit in every form. Settings that differ per deployment are environment
+   variables read through `Backend/config/settings.js` and listed in `Backend/.env.example`. See
+   [HARDCODED_VALUES_AUDIT.md](HARDCODED_VALUES_AUDIT.md) for what is configurable and what was
+   deliberately left fixed.
 
 ## Changes made to the backend
 
