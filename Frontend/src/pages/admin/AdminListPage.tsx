@@ -14,7 +14,7 @@ import { Banner, EmptyState, ErrorState, Loading } from "../../components/States
 import { Stat } from "../../components/Stat";
 import { useDebounced } from "../../hooks/useDebounced";
 import { invalidateActivity } from "../../lib/queryClient";
-import { formatNumber } from "../../lib/format";
+import { formatNumber, itemTypeLabel } from "../../lib/format";
 import type { Category, ClaimStatus, Item, ItemStatus, ItemType } from "../../types/api";
 
 export function AdminListPage({
@@ -24,7 +24,7 @@ export function AdminListPage({
   kind: "items" | "claims";
   initialQuery?: string;
 }) {
-  const { limits, categories, itemStatuses, claimStatuses, claimRules } = useConfig();
+  const { limits, categories, itemTypes, itemStatuses, claimStatuses, claimRules } = useConfig();
   const [search, setSearch] = useState(initialQuery);
   const q = useDebounced(search.trim());
   const [status, setStatus] = useState("");
@@ -136,8 +136,11 @@ export function AdminListPage({
                 </select>
                 <select aria-label="Filter by type" value={type} onChange={filter(setType)}>
                   <option value="">Lost and found</option>
-                  <option value="found">Found</option>
-                  <option value="lost">Lost</option>
+                  {itemTypes.map((t) => (
+                    <option key={t} value={t}>
+                      {itemTypeLabel(t)}
+                    </option>
+                  ))}
                 </select>
               </>
             )}

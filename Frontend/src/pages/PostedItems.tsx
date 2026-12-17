@@ -4,6 +4,7 @@ import { getReceivedClaims } from "../api/claims";
 import { EmptyState, ErrorState, Loading } from "../components/States";
 import { Icon } from "../components/Icon";
 import { Page } from "../components/Page";
+import { useConfig } from "../config/AppConfig";
 import { Stat } from "../components/Stat";
 import { StatusBadge } from "../components/StatusBadge";
 import { useMyItems } from "../hooks/useMyItems";
@@ -11,9 +12,8 @@ import { coverImage, formatDate, itemStatusLabel, itemTypeLabel } from "../lib/f
 import { go } from "../lib/router";
 import type { ItemStatus } from "../types/api";
 
-const STATUSES: ItemStatus[] = ["active", "claimed", "returned", "removed"];
-
 export function PostedItems() {
+  const { itemStatuses } = useConfig();
   const mine = useMyItems();
   const claims = useQuery({ queryKey: ["claims", "received"], queryFn: () => getReceivedClaims() });
   const [search, setSearch] = useState("");
@@ -94,7 +94,7 @@ export function PostedItems() {
                   onChange={(e) => setStatus(e.target.value as ItemStatus | "")}
                 >
                   <option value="">All statuses</option>
-                  {STATUSES.map((s) => (
+                  {itemStatuses.map((s) => (
                     <option key={s} value={s}>
                       {itemStatusLabel(s)}
                     </option>

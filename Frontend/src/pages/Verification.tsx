@@ -17,7 +17,7 @@ import { go } from "../lib/router";
 
 export function Verification({ required = false }: { required?: boolean }) {
   const { user } = useAuth();
-  const { uploads } = useConfig();
+  const { uploads, account } = useConfig();
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<File[]>([]);
   const [retry, setRetry] = useState(false);
@@ -94,8 +94,10 @@ export function Verification({ required = false }: { required?: boolean }) {
         <span className="eyebrow">Student-only access</span>
         <h1>Verify your student access.</h1>
         <p>
-          FindIt UG is restricted to verified University of Ghana students. Upload a clear photo or
-          PDF of your student ID for an administrator to review.
+          {account.requireVerification
+            ? "FindIt UG is restricted to verified University of Ghana students. "
+            : "Verifying is optional, and verified students are marked as such. "}
+          Upload a clear photo or PDF of your student ID for an administrator to review.
         </p>
         {required && !submit.isError && (
           <Banner tone="warning">You need to verify your student ID before you can post or claim items.</Banner>
