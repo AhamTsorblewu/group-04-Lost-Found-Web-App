@@ -30,7 +30,7 @@ export function Footer() {
         </div>
       </div>
       <div className="footer-bottom">
-        © 2025 FindIt UG <span>Privacy-conscious campus recovery</span>
+        © {new Date().getFullYear()} FindIt UG <span>Privacy-conscious campus recovery</span>
       </div>
     </footer>
   );
