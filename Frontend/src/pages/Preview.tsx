@@ -9,6 +9,7 @@ import { formatDate, itemTypeLabel, NO_PHOTO } from "../lib/format";
 import { clearDraft, getDraft } from "../lib/postDraft";
 import { invalidateActivity } from "../lib/queryClient";
 import { go } from "../lib/router";
+import { sendToVerification } from "../lib/verification";
 
 export function Preview() {
   const draft = getDraft();
@@ -53,8 +54,8 @@ export function Preview() {
       await invalidateActivity();
       go("post-success", { id: item._id });
     } catch (failure) {
-      setError(errorMessage(failure));
       setBusy(false);
+      if (!sendToVerification(failure)) setError(errorMessage(failure));
     }
   };
 

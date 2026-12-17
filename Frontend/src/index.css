@@ -3332,3 +3332,25 @@ tbody tr.attention {
   gap: 10px;
   margin-top: 16px;
 }
+
+/* The verification card wraps its form, so the card's direct-child rules apply to it too */
+.verify-card form > p {
+  color: var(--slate);
+  line-height: 1.65;
+}
+.verify-card form > .full {
+  margin-top: 20px;
+}
+.verify-card .upload-box {
+  margin-top: 4px;
+}
+.panel > .muted-note {
+  margin-bottom: 14px;
+}
+/* Full-bleed on phones: the page padding there is 16px, not 24px */
+@media (max-width: 800px) {
+  .verify-wrap {
+    margin-left: -16px;
+    margin-right: -16px;
+  }
+}

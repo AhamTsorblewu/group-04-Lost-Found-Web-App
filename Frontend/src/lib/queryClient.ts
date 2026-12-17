@@ -1,13 +1,11 @@
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
-import { go } from "./router";
+import { sendToVerification } from "./verification";
 
 export const queryClient = new QueryClient({
   mutationCache: new MutationCache({
-    onError: (error) => {
-      // Set when the server requires verified students for posting and claiming
-      if (error instanceof ApiError && error.code === "VERIFICATION_REQUIRED") go("verify");
-    },
+    // Set when the server requires verified students for posting and claiming
+    onError: (error) => void sendToVerification(error),
   }),
   defaultOptions: {
     queries: {

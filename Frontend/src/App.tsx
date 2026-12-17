@@ -83,7 +83,7 @@ export default function App() {
       case "profile":
         return <Profile />;
       case "verify":
-        return <Verification />;
+        return <Verification required={params.get("required") === "1"} />;
       case "post":
         return <PostForm initialType={params.get("type")} />;
       case "preview":
