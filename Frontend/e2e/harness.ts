@@ -33,6 +33,10 @@ export async function startApp(env: Record<string, string> = {}) {
     env: {
       ...process.env,
       NODE_ENV: "development",
+      // Started through `pnpm test:e2e`, the in-memory MongoDB would look for its cached binary
+      // under Frontend/ (where pnpm was run), find nothing and download 880 MB, which takes
+      // longer than the start-up deadline below. Point it at the copy the backend tests use.
+      MONGOMS_DOWNLOAD_DIR: path.join(backend, "node_modules", ".cache", "mongodb-memory-server"),
       PORT: String(apiPort),
       SERVER_URL: apiUrl,
       SEED: "false",
