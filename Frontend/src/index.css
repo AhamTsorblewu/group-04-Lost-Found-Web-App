@@ -1890,6 +1890,31 @@ tbody tr.attention {
   height: 22px;
   accent-color: var(--plum);
 }
+.photo-action {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.unavailable-note,
+.profile-top .unavailable-note {
+  margin: 0;
+  color: var(--slate);
+  font-size: 12px;
+}
+.switch-state {
+  flex: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--slate);
+  font-size: 12px;
+  font-weight: 600;
+}
+.switch-state.on {
+  color: var(--plum);
+  border-color: var(--plum);
+}
 .verify-wrap {
   min-height: 800px;
   padding: 50px 0;

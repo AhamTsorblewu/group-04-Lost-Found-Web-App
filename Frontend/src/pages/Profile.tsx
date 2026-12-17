@@ -14,7 +14,15 @@ import { isAdmin } from "../lib/roles";
 import { go } from "../lib/router";
 import type { User } from "../types/api";
 
-const NOT_AVAILABLE = "Not available yet";
+
+// What the backend really does: it always creates these in-app notifications and has no setting
+// to turn them off. There is nothing to announce, so that row says so.
+const NOTIFICATION_KINDS = [
+  { label: "Claim status updates", text: "In-app notifications", always: true },
+  { label: "New claims on my listings", text: "In-app notifications", always: true },
+  { label: "Dispute and admin updates", text: "In-app notifications", always: true },
+  { label: "Platform announcements", text: "There are no platform announcements yet", always: false },
+];
 
 function verificationLook(user: User): { badge?: string; text: string } {
   if (isAdmin(user)) return { text: "Administrator" };
@@ -98,9 +106,19 @@ export function Profile() {
                 {look.badge && <StatusBadge status={look.badge} />}
                 <small>{look.text}</small>
               </div>
-              <button type="button" className="btn btn-secondary" disabled title={NOT_AVAILABLE}>
-                Change photo
-              </button>
+              <span className="photo-action">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled
+                  aria-describedby="photo-unavailable"
+                >
+                  Change photo
+                </button>
+                <small id="photo-unavailable" className="unavailable-note">
+                  Not available yet
+                </small>
+              </span>
             </div>
             {saved && !save.isError && <Banner tone="success">Your profile has been updated.</Banner>}
             {save.isError && !Object.keys(fieldErrors).length && (
@@ -136,22 +154,19 @@ export function Profile() {
           <section className="panel" id="profile-notifications">
             <h2>Notification preferences</h2>
             <p className="muted-note">
-              Preferences aren’t stored yet. You always receive in-app notifications for claims,
-              disputes and your listings.
+              Choosing which notifications you receive isn’t available yet. In-app notifications
+              about your claims, disputes and listings are always on.
             </p>
-            {[
-              "Claim status updates",
-              "New claims on my listings",
-              "Dispute and admin updates",
-              "Platform announcements",
-            ].map((label, i) => (
-              <label className="switch-row" key={label}>
+            {NOTIFICATION_KINDS.map(({ label, text, always }) => (
+              <div className="switch-row" key={label}>
                 <span>
                   <b>{label}</b>
-                  <small>{i === 3 ? "Occasional important updates" : "Receive in-app notifications"}</small>
+                  <small>{text}</small>
                 </span>
-                <input type="checkbox" defaultChecked={i < 3} disabled title={NOT_AVAILABLE} />
-              </label>
+                <span className={`switch-state ${always ? "on" : ""}`}>
+                  {always ? "Always on" : "Not available yet"}
+                </span>
+              </div>
             ))}
           </section>
           <section className="panel" id="profile-security">

@@ -32,7 +32,7 @@ const WORDS = {
   },
 } as const;
 
-const NOT_STORED = "Not available yet: the system doesn't store private notes.";
+const NOT_STORED = "Not available yet: the system has nowhere to store private notes.";
 
 export function PostForm({
   edit = false,
@@ -226,7 +226,7 @@ function ListingForm({
               />
             </FormField>
             <FormField label="Distinguishing details (private)" hint={NOT_STORED}>
-              <textarea className="short" disabled placeholder="Private notes that may help you review a claim" />
+              <textarea className="short" disabled placeholder="Not available yet" />
             </FormField>
           </FormSection>
           <FormSection
@@ -301,10 +301,10 @@ function ListingForm({
           <FormSection
             n={found ? "4" : "3"}
             title="Additional information"
-            text="Add an optional internal note for your own reference."
+            text="Internal notes for your own reference aren’t available yet."
           >
             <FormField label="Private notes (optional)" hint={NOT_STORED}>
-              <textarea className="short" disabled />
+              <textarea className="short" disabled placeholder="Not available yet" />
             </FormField>
           </FormSection>
           <div className="form-actions spread">
