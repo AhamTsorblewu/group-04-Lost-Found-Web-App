@@ -14,8 +14,8 @@ browser ──► Vite (dev/preview) or your web server ──► /api, /uploads
   and `/uploads` to the Express server (`BACKEND_URL`, default `http://localhost:3000`). In
   production, put the built app (`Frontend/dist`) and a reverse proxy for `/api` and `/uploads`
   behind one hostname. This keeps the session cookie first-party.
-- Authentication is the backend's httpOnly `token` cookie. The frontend never sees the token and
-  stores nothing in `localStorage`. The only thing kept in `sessionStorage` is the hash of the
+- Authentication is the backend's httpOnly `token` cookie. The login response carries only the
+  user, never the token, so the frontend never sees it and stores nothing in `localStorage`. The only thing kept in `sessionStorage` is the hash of the
   Browse page you came from.
 - The design (CSS, layouts, components) is the Figma export. Screens were split out of the single
   exported `App.tsx` but their markup and classes were kept.
@@ -71,7 +71,22 @@ Only where the integration needed it, each with a test:
 | Rate limits reworked (`app.js`) | See below. |
 | `index.js` reports a failed `listen` | A busy port used to crash without a clear message. |
 | `CLIENT_URL` is trimmed of trailing slashes | `https://app.example/` never matched a browser's `Origin`, so CORS failed with no hint why. |
-| `config/checkEnv.js`, run at start-up in production only | A `JWT_SECRET` under 32 characters stops the server; warns about local storage without `UPLOAD_DIR` or `SERVER_URL`, `TRUST_PROXY=true` and a missing `CLIENT_URL`. |
+| `config/checkEnv.js`, run at start-up in production only | A `JWT_SECRET` under 32 characters stops the server; warns about local storage without `UPLOAD_DIR`, an unset `TRUST_PROXY`, `TRUST_PROXY=true` and a missing `CLIENT_URL`. |
+| Signing out revokes the session token (`models/revokedToken.js`, `middleware/authmiddleware.js`) | A copied token used to stay valid for its full 12 hours after logout. See "Sessions". |
+| The login response no longer contains the token | The cookie is the session; a token in the body only gave scripts something to steal. Tests and the Postman collection read it from `Set-Cookie`. |
+| Local photo addresses are stored as `/uploads/items/<name>` | They used to include the server's host and port, so they broke when either changed. See "File storage in production". |
+| Cloudinary PDFs are stored as `raw` files named `<id>.pdf` | That is how Cloudinary names raw files. **Not yet checked against a real account**; see below. |
+
+### Sessions
+
+Every login signs a token with a unique id (`jti`). Signing out writes that id to the
+`revokedtokens` collection, whose TTL index deletes the entry when the token would have expired
+anyway, so the list never grows beyond 12 hours of sign-outs. `authMiddleware` rejects a revoked
+token with `401`, whether it arrives as the cookie or as a Bearer header, and rejects tokens that
+carry no `jti`. Other sessions of the same person are untouched. The collection is created
+automatically on first use. Tokens issued before this change have no `jti`, so everyone signs in
+once after the upgrade. Signing out twice, or with an already-ended session, answers `401`; the
+frontend treats that as "already signed out".
 
 ### CSRF
 
@@ -89,7 +104,7 @@ Bearer token are unaffected. Rejected requests get `403` with `code: "CSRF_REJEC
 - Sign-in: only **failed** attempts count. 10 per account and address (`AUTH_RATE_LIMIT_MAX`) and
   a wider 5× limit per address, so one machine can't try many accounts.
 - Sign-up: 20 per address per hour (`REGISTER_RATE_LIMIT_MAX`).
-- Behind a proxy set `TRUST_PROXY` (default `1` in production) or every visitor shares one limit.
+- Behind a proxy set `TRUST_PROXY`; see "Hosting" below.
 
 ## File storage in production
 
@@ -100,12 +115,113 @@ use either:
 - `STORAGE_DRIVER=cloudinary` with `CLOUDINARY_URL` — item photos are public, claim proof and
   verification documents are uploaded as `authenticated` assets and reached only through the API,
   which checks access first and redirects to a short-lived signed link; or
-- local storage on a persistent disk, with `UPLOAD_DIR` pointing at it and `SERVER_URL` set to the
-  public origin.
+- local storage on a persistent disk, with `UPLOAD_DIR` pointing at it.
+
+### Photo and file addresses
+
+Nothing the backend stores contains a host name or port.
+
+- Local photos are stored and returned as `/uploads/items/<random>.<ext>`. The browser resolves
+  that against the origin that served the page (same-origin deployment). When the frontend is built
+  with an absolute `VITE_API_BASE_URL`, `fileUrl()` / `photoUrl()` (`Frontend/src/api/client.ts`,
+  `lib/format.ts`) resolve it against the API's origin instead. Every place that shows a photo goes
+  through them.
+- Cloudinary photos are absolute `https://res.cloudinary.com/...` URLs and are never rewritten.
+- Claim proof and verification documents are API paths (`/api/...`), resolved the same way.
+- `SERVER_URL` is no longer read. Photos saved by older versions carry an absolute address;
+  they keep their old host (which is why they would break) but can still be deleted. If you have
+  any, find them with `db.items.find({images: /^https?:\/\/[^/]+\/uploads\//})` (Cloudinary URLs do not
+  match) and strip everything before `/uploads/`. No schema migration is needed.
 
 Private files are sent with `Cross-Origin-Resource-Policy: cross-origin` so the frontend can show
 them in an `<img>` when it is served from another origin. If you serve everything from one
 origin you can tighten this to `same-origin` in `services/storage/local.js`.
+
+### Verifying Cloudinary (not done yet)
+
+The Cloudinary driver is covered by 11 tests against a **mocked** SDK (`tests/cloudinary.test.js`):
+they prove the options we send and the keys we store, not that Cloudinary accepts them. Nothing has
+run against a real account, so treat Cloudinary as **unverified**.
+
+To verify it with a **development / free account** (never production credentials):
+
+1. Create a throwaway Cloudinary account (or a separate product environment) and copy its
+   `CLOUDINARY_URL` from the dashboard.
+2. Put it in `Backend/.env` (git-ignored) as `CLOUDINARY_URL=cloudinary://<key>:<secret>@<cloud>`,
+   or export it in your shell for one run. Do not paste it into chat, issues or commits.
+3. `cd Backend && npm run check-cloudinary -- --i-confirm-this-is-a-development-account`
+
+The script uploads, fetches, downloads through the signed link, checks that unsigned access and a
+tampered id are refused, deletes everything it created and confirms through the Admin API that it
+is gone. It prints only the cloud name and PASS/FAIL lines, scrubs the key and secret from
+anything it prints, and refuses to run when `NODE_ENV=production`. On a host, put
+`CLOUDINARY_URL` in the platform's secret store rather than a file.
+
+## Hosting
+
+Nothing here assumes a particular host; settle these once you know where it will run.
+
+### `TRUST_PROXY`
+
+Express needs to know how many proxies sit between the browser and the app, otherwise every
+visitor appears to come from the proxy's address and shares one rate limit (and one sign-in lockout).
+Unset, it defaults to `1` in production and `0` elsewhere; production start-up now warns when it
+is unset so the choice is deliberate.
+
+| Value | Use when |
+| --- | --- |
+| `0` | The app is reached directly, with nothing in front (a VM with an open port). |
+| `1` | One reverse proxy or platform router (nginx, Caddy, most PaaS). |
+| `2` | A CDN in front of such a router (e.g. Cloudflare + a PaaS). |
+| `true` | Never. It trusts anything in `X-Forwarded-For`, so a client can pick its own address and walk around the limits. |
+
+To check it once deployed: make 11 failed sign-ins for one email from your own connection. You
+should get `429`, while a sign-in from another connection still answers `401`. If everyone is
+blocked together the value is too low; if limits never trigger it is too high or the proxy is
+not forwarding `X-Forwarded-For`.
+
+### Same origin (recommended)
+
+One hostname serves the built app (`Frontend/dist`) and forwards `/api/*` and `/uploads/*` to
+Express.
+
+- Build with no `VITE_API_BASE_URL`.
+- `CLIENT_URL` and CORS are not needed. If you leave `CLIENT_URL` unset, no cross-origin access is
+  allowed, which is correct here.
+- HTTPS is required (the production cookie is `Secure`).
+- Set `TRUST_PROXY` to the number of proxies, and `UPLOAD_DIR` (persistent) or Cloudinary.
+
+### Split origin (app and API on different hostnames)
+
+Supported by the code (CORS with credentials, `SameSite=None` cookie, CSRF header, absolute file
+URLs) but **never exercised against a real second origin**.
+
+- Build the frontend with `VITE_API_BASE_URL=https://api.example.com/api`.
+- Set `CLIENT_URL=https://app.example.com` on the API: exact origin, no path.
+- Both must be HTTPS.
+- Browsers increasingly block third-party cookies. Put both under one registered domain
+  (`app.example.com` and `api.example.com`) so the cookie is same-site; on unrelated domains
+  (`x.vercel.app` and `y.onrender.com`) sign-in may silently fail in Safari and some Chrome
+  settings, and claim-proof images (loaded with the cookie) will not show.
+- Set `TRUST_PROXY` for the API host as above.
+
+## Decisions for the project owner
+
+Both are off by default, and neither has been changed.
+
+**`REQUIRE_VERIFICATION=true`** — students whose identity has not been approved by an admin cannot
+post items or submit claims (the API answers `VERIFICATION_REQUIRED` and the frontend sends them to
+the verification screen). Browsing stays open and admins are exempt. It adds a review queue for
+admins and a delay before a new user can post.
+
+**`ALLOWED_EMAIL_DOMAIN=<domain>`** — sign-up only accepts addresses ending in `@<domain>`. It takes
+one domain, so `st.ug.edu.gh` excludes staff on `@ug.edu.gh`. It applies at registration only. There
+is no email verification, so it shows someone *typed* a university address, not that they own the
+mailbox; the admin-reviewed student ID is the real identity check.
+
+For a university-only app the safest combination is both: `ALLOWED_EMAIL_DOMAIN=st.ug.edu.gh`
+(add staff separately if wanted) and `REQUIRE_VERIFICATION=true`. That is a recommendation; the
+decision, and whether staff should be allowed, is yours.
 
 ## Running everything
 
@@ -145,7 +261,7 @@ explanation) or left out:
   the current API.
 - No email verification and no password reset.
 - "Close listing" is blocked while a claim on it is approved; hand it over (mark returned) first.
-- Cloudinary has never been run against a real account (the test suites use local storage). The
-  pre-deployment audit did run the app against a real MongoDB Atlas cluster; see
-  [PRE_DEPLOYMENT_AUDIT.md](PRE_DEPLOYMENT_AUDIT.md) for the results, the open risks and the exact
-  Cloudinary test to run.
+- Cloudinary has never been run against a real account (the test suites use local storage or a
+  mocked SDK); `npm run check-cloudinary` exists to do it. The split-origin deployment has never
+  been run either. The pre-deployment audit did run the app against a real MongoDB Atlas cluster; see
+  [PRE_DEPLOYMENT_AUDIT.md](PRE_DEPLOYMENT_AUDIT.md) for the results and the open risks.

@@ -1,6 +1,6 @@
 # Pre-deployment audit
 
-**Branch:** `integration/frontend-backend` · **Date:** 2026-12-17 · **Audited commit:** `575642d` (Phase 9), plus the two fix commits listed in section 11.
+**Branch:** `integration/frontend-backend` · **Date:** 2026-12-17 · **Audited commit:** `575642d` (Phase 9), plus the fix commits listed in section 11. **Section 14 is the follow-up written after the first audit and supersedes the status of issues 2, 4 to 8 and the verdict in section 13.**
 
 Every check below is marked:
 
@@ -332,11 +332,11 @@ If the host forces separate origins, you need:
 | 1 | Medium | A trailing slash in `CLIENT_URL` silently broke CORS for split-origin deployments | **Fixed** (`a437985`) |
 | 2 | Medium | Nothing stopped production from starting with a weak `JWT_SECRET`, with ephemeral local storage, or with no `SERVER_URL` (photo URLs saved as `localhost`) | **Fixed** (`a437985`) |
 | 3 | Low | `pnpm test:e2e` failed on this machine: the in-memory MongoDB looked for its cache under `Frontend/` and tried to download 880 MB | **Fixed** (`9424039`) |
-| 4 | Medium | `TRUST_PROXY=1` without a proxy in front lets clients evade every rate limit by forging `X-Forwarded-For`. In production the default is 1 | **Open, configuration**: set it to match the host (section 7) |
-| 5 | Low to medium | Logout does not revoke the token: a copied token works for up to 12 hours | **Open, accepted design limit.** Fixing it needs a token version on the user record, which is a schema and middleware change, so it was not done without your decision |
-| 6 | Low | The login response body contains the raw JWT | **Open.** Remove it if no Bearer client needs it (Postman uses it) |
-| 7 | Medium | Local storage: default driver on an ephemeral disk loses uploads; stored absolute photo URLs break if the host changes | **Open, deployment choice.** Use Cloudinary (also mitigated by the new warnings) |
-| 8 | Unknown | Real Cloudinary paths, notably private PDF download (`raw` asset with a `format`), have never run | **Open, BLOCKED.** Section 4 has the exact test |
+| 4 | Medium | `TRUST_PROXY=1` without a proxy in front lets clients evade every rate limit by forging `X-Forwarded-For`. In production the default is 1 | **Open, configuration**: set it to match the host (section 7). Start-up now warns when it is unset (section 14) |
+| 5 | Low to medium | Logout does not revoke the token: a copied token works for up to 12 hours | **Fixed** (`331fb62`, section 14) |
+| 6 | Low | The login response body contains the raw JWT | **Fixed** (`331fb62`); Postman and the tests read the cookie |
+| 7 | Medium | Local storage: default driver on an ephemeral disk loses uploads; stored absolute photo URLs break if the host changes | **URLs fixed** (section 14). An ephemeral disk is still a **deployment choice**: use Cloudinary or a persistent `UPLOAD_DIR` |
+| 8 | Unknown | Real Cloudinary paths, notably private PDF download (`raw` asset with a `format`), have never run | **Open, BLOCKED** on credentials. Section 4 has the steps; `npm run check-cloudinary` automates them (section 14) |
 | 9 | Decision | `REQUIRE_VERIFICATION` and `ALLOWED_EMAIL_DOMAIN` are unset, so any address can register and unverified users can post and claim | **Open, needs your decision** |
 | 10 | Low | One shared IP address could exhaust the 1500-per-15-minute API limit | **Open, monitor** |
 | 11 | Low | Up to 50 MB of upload held in memory per request | **Open** |
@@ -347,6 +347,8 @@ If the host forces separate origins, you need:
 ---
 
 ## 11. Fixes implemented
+
+*(First round. The second round is in section 14.)*
 
 Two commits, no history rewritten, nothing pushed. Your uncommitted `Footer.tsx` edit was not included in either.
 
@@ -393,3 +395,58 @@ Not changed on purpose: items 4 to 11 above, because each needs credentials, a h
 - [ ] Decide whether logout must revoke sessions (issue 5), and whether to drop the token from the login response (issue 6).
 - [ ] Commit or discard the `Footer.tsx` year change.
 - [ ] Review and approve before any push, merge or deployment. None has been done.
+
+---
+
+## 14. Follow-up: outstanding issues addressed
+
+Same branch, three further commits, nothing pushed, no history rewritten, and the real `findit` database was not touched. Your uncommitted `Footer.tsx` edit is still uncommitted and was never staged.
+
+### Verified fixes
+
+| Item | What changed | Evidence |
+| --- | --- | --- |
+| **Logout revokes the session** (issue 5), `331fb62` | Each token carries a unique `jti`. Signing out stores it in `revokedtokens` (TTL index, expires with the token). `authMiddleware` rejects revoked tokens and tokens without a `jti` with `401`. | 9 new tests: a copied Bearer or cookie token is refused after logout; another session of the same user keeps working; a second logout is `401`; the entry's expiry equals the token's; the TTL and unique indexes exist; CSRF is still required. Turning the revocation lookup off made 4 of them fail. |
+| **No token in the login response** (issue 6), `331fb62` | The body is `{ message, user }`. The httpOnly cookie is the session; the frontend never read the token. The e2e harness and Postman collection now read it from `Set-Cookie`. | Auth test asserts no `token` in the body; all 28 e2e tests sign in through the browser flow. |
+| **Photo URLs independent of host and port** (issue 7), `3a4f7c7` | Local photos are stored as `/uploads/items/<id>.<ext>`, `SERVER_URL` is no longer used, legacy absolute values can still be deleted. The frontend resolves paths through `fileUrl()` / `photoUrl()`: unchanged for same-origin, API origin for split-origin, Cloudinary URLs untouched. | Backend: a request made with a different `Host` header still returns `/uploads/...` paths that are served; storage tests for relative paths, legacy removal and refusal of traversal or foreign URLs. Frontend: 4 new tests for same-origin, split-origin and Cloudinary resolution. |
+| **TRUST_PROXY no longer silent** (issue 4, partly), same commit | Production start-up warns when it is unset; `.env.example` explains 0, 1, 2 and why never `true`. | 11 config tests. The value itself still depends on the host. |
+| **Cloudinary driver brought in line with Cloudinary's documented behaviour**, `efd24ba` | PDFs are uploaded as `raw` files with a `.pdf` public id, and signed downloads of raw files pass no `format`. | 11 tests with a mocked SDK. **This proves what we send, not what Cloudinary accepts.** |
+
+### Test results after the changes
+
+| Suite | Result |
+| --- | --- |
+| Backend (Jest, in-memory MongoDB) | **102 of 102** (86 before the storage work, +11 Cloudinary, +5 storage and config) |
+| Frontend unit | **33 of 33** |
+| TypeScript (`tsc --noEmit`, strict) | clean |
+| Production build (`vite build`) | succeeds |
+| End to end (real Chrome, real backend on an in-memory database) | **28 of 28** |
+
+Not re-run: the live MongoDB Atlas pass and the real-browser width sweep from the first audit. The changes touch storage addresses, one middleware and the login response, all covered by the suites above, but the live runs were not repeated.
+
+### Not verified: needs something from you
+
+| Item | Why it is not verified | What is needed |
+| --- | --- | --- |
+| **Real Cloudinary** (issue 8) | No `CLOUDINARY_URL` exists in this environment, and production credentials must not be used. Upload, signed download (image and PDF), unsigned-access refusal and delete have **never run against Cloudinary**. | A development account. Put `CLOUDINARY_URL` in the git-ignored `Backend/.env` (or export it for one run) and run `cd Backend && npm run check-cloudinary -- --i-confirm-this-is-a-development-account`. The script refuses production, never prints the key or secret, cleans up what it creates and exits non-zero on any failure. Tested here without credentials (exits with instructions), with a fake key (fails with a scrubbed message) and in production mode (refuses). |
+| **`TRUST_PROXY` value and origin layout** (issue 4) | The host is unknown and was not guessed. | Choose the host, then use the table and the check in [INTEGRATION.md](INTEGRATION.md#hosting). Same-origin requirements and split-origin requirements are both written there; split-origin has never been exercised. |
+| **`REQUIRE_VERIFICATION`, `ALLOWED_EMAIL_DOMAIN`** (issue 9) | Product decisions; both left unset and unchanged. | Your call; the implications and a recommendation are in [INTEGRATION.md](INTEGRATION.md#decisions-for-the-project-owner). |
+
+### Things to know before deploying this version
+
+- Everyone is signed out once: tokens issued before `331fb62` carry no `jti` and are rejected.
+- The `revokedtokens` collection and its TTL index are created automatically on first use.
+- Photos saved earlier with an absolute `http://localhost:...` address still carry that host. They are not rewritten. [INTEGRATION.md](INTEGRATION.md#photo-and-file-addresses) has a query to find them.
+- Postman's Login script now reads the token from the `Set-Cookie` header.
+
+### Updated verdict
+
+# NOT YET READY TO DEPLOY: three items remain unverified or undecided
+
+The code defects the audit found are fixed and tested, and the full local test run is green. That is not the same as ready to deploy. The following is still open, and none of it can be closed from this repository alone:
+
+1. **Cloudinary is unverified.** If the host's disk is ephemeral (most are), this is a launch blocker until `npm run check-cloudinary` passes against a development account, and the raw-PDF handling is the most likely place for a surprise.
+2. **The hosting provider is unknown**, so `TRUST_PROXY`, same versus split origin and `CLIENT_URL` are unset. A wrong `TRUST_PROXY` silently disables the brute-force limits.
+3. **`REQUIRE_VERIFICATION` and `ALLOWED_EMAIL_DOMAIN` are undecided**, so as configured today anyone with any email address can register, post and claim.
+
+The first audit's "READY AFTER MINOR FIXES" (section 13) is replaced by this verdict; the reasoning there still stands, and what it called minor fixes has narrowed to these three.
