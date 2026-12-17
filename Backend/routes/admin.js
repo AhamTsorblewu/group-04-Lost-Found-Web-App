@@ -1,3 +1,4 @@
+const { ROLES } = require("../config/constants");
 const express = require("express");
 const admin = require("../controllers/admin");
 const items = require("../controllers/items");
@@ -9,7 +10,7 @@ const { admin: schemas, items: itemSchemas, users: userSchemas } = require("../v
 
 const router = express.Router();
 
-router.use(authMiddleware, requireRole("admin"));
+router.use(authMiddleware, requireRole(ROLES.ADMIN));
 
 router.get("/stats", admin.getStats);
 

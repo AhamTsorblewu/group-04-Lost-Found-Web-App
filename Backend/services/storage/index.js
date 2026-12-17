@@ -8,7 +8,7 @@
 //
 // `file` is a multer file that has passed middleware/upload.js (it has file.detected).
 
-const driverName = (process.env.STORAGE_DRIVER || "local").toLowerCase();
+const driverName = require("../../config/settings").settings.storageDriver;
 
 const drivers = {
   local: () => require("./local"),

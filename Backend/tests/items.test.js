@@ -44,6 +44,16 @@ describe("browsing items", () => {
     );
   });
 
+  test("search matches partial words, category and reference, and treats input literally", async () => {
+    expect(titles(await api().get("/api/items?q=lapt"))).toEqual(["Black HP laptop"]);
+    expect(titles(await api().get("/api/items?q=electronics"))).toContain("White AirPods case");
+
+    const [laptop] = (await api().get("/api/items?q=laptop")).body.data.items;
+    expect(titles(await api().get(`/api/items?q=${laptop.ref.toLowerCase()}`))).toEqual(["Black HP laptop"]);
+
+    expect(titles(await api().get("/api/items?q=.*"))).toEqual([]);
+  });
+
   test("rejects bad filter values", async () => {
     expect((await api().get("/api/items?category=Phones")).status).toBe(400);
     expect((await api().get("/api/items?limit=500")).status).toBe(400);
@@ -159,6 +169,22 @@ describe("item photos", () => {
     expect(photo.status).toBe(200);
     expect(photo.headers["content-type"]).toBe("image/png");
     expect(photo.headers["cross-origin-resource-policy"]).toBe("cross-origin");
+  });
+
+  test("photo addresses carry no host or port, whatever address the request used", async () => {
+    const owner = await createUser();
+    const res = await multipartItem(api().post("/api/items").set(owner.auth).set("Host", "other-host.example:9999"), foundItem())
+      .attach("photos", PNG, "a.png")
+      .attach("photos", JPG, "b.jpg");
+
+    expect(res.status).toBe(201);
+    for (const url of res.body.data.item.images) {
+      expect(url).toMatch(/^\/uploads\/items\/[a-f0-9]{32}\.(png|jpg)$/);
+    }
+    // the stored value is what the API returns again later, from any host
+    const again = await api().get(`/api/items/${res.body.data.item._id}`).set("Host", "somewhere-else.test");
+    expect(again.body.data.item.images).toEqual(res.body.data.item.images);
+    expect((await api().get(res.body.data.item.images[1])).status).toBe(200);
   });
 
   test("rejects files that aren't really images, and leaves nothing behind on failure", async () => {

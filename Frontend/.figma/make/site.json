@@ -1,0 +1,10 @@
+{
+  "description": "A verified lost-and-found platform for University of Ghana students to report, search, and reclaim campus items through secure, three-layer claim verification.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

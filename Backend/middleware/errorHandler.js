@@ -1,4 +1,6 @@
 // 404 for any request that didn't match a route
+const { UPLOADS } = require("../config/constants");
+
 const notFound = (req, res) => {
   res.status(404).json({ message: `Not found: ${req.method} ${req.originalUrl}` });
 };
@@ -28,7 +30,7 @@ const errorHandler = (err, req, res, next) => {
   // Upload limits (file too big, too many files, wrong field name...)
   if (err.name === "MulterError") {
     const messages = {
-      LIMIT_FILE_SIZE: "Each file must be 10 MB or smaller",
+      LIMIT_FILE_SIZE: `Each file must be ${UPLOADS.maxFileBytes / 1024 / 1024} MB or smaller`,
       LIMIT_FILE_COUNT: "Too many files",
       LIMIT_UNEXPECTED_FILE: `Unexpected file field "${err.field}"`,
     };

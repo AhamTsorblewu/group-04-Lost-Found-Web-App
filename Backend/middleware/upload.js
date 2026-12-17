@@ -7,14 +7,14 @@
 //
 // Requests that aren't multipart pass straight through (req.files = []).
 const multer = require("multer");
-const { detectFileType, IMAGE_TYPES, PROOF_TYPES } = require("../services/storage/fileType");
+const { detectFileType } = require("../services/storage/fileType");
+const { UPLOADS } = require("../config/constants");
 
-const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-const MAX_FILES = 5;
+const { maxFileBytes: MAX_FILE_SIZE, maxPhotos: MAX_FILES } = UPLOADS;
 
 const badRequest = (message) => Object.assign(new Error(message), { status: 400 });
 
-const build = (field, allowedTypes, label, maxFiles = MAX_FILES) => {
+const build = (field, { types: allowedTypes, label }, maxFiles) => {
   const parser = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: MAX_FILE_SIZE, files: maxFiles, fields: 30 },
@@ -46,9 +46,9 @@ const build = (field, allowedTypes, label, maxFiles = MAX_FILES) => {
 };
 
 module.exports = {
-  itemPhotos: build("photos", IMAGE_TYPES, "JPG, PNG or WebP"),
-  claimProof: build("proof", PROOF_TYPES, "JPG, PNG, WebP or PDF"),
-  verificationDoc: build("document", PROOF_TYPES, "JPG, PNG, WebP or PDF", 1),
+  itemPhotos: build("photos", UPLOADS.photo, UPLOADS.maxPhotos),
+  claimProof: build("proof", UPLOADS.proof, UPLOADS.maxProofFiles),
+  verificationDoc: build("document", UPLOADS.proof, UPLOADS.maxVerificationFiles),
   MAX_FILES,
   MAX_FILE_SIZE,
 };
