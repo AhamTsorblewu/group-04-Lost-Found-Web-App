@@ -1,13 +1,26 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { listItems } from "../api/items";
+import { getStats } from "../api/stats";
 import { Icon } from "../components/Icon";
 import { ItemCard } from "../components/ItemCard";
 import { Page } from "../components/Page";
 import { SearchBar } from "../components/SearchBar";
+import { EmptyState, ErrorState, SkeletonCards } from "../components/States";
+import { plural } from "../lib/format";
 import { go } from "../lib/router";
-import { items } from "../mocks/data";
 
 export function Home() {
   const [homeQuery, setHomeQuery] = useState("");
+  const stats = useQuery({ queryKey: ["stats"], queryFn: getStats });
+  const found = useQuery({
+    queryKey: ["items", { type: "found", limit: 4 }],
+    queryFn: () => listItems({ type: "found", limit: 4 }),
+  });
+  const lost = useQuery({
+    queryKey: ["items", { type: "lost", limit: 4 }],
+    queryFn: () => listItems({ type: "lost", limit: 4 }),
+  });
   const categories = [
     ["Electronics", "file"],
     ["ID Cards", "user"],
@@ -51,15 +64,17 @@ export function Home() {
             src="/assets/findit-hero.jpg"
             alt="Student belongings arranged on a campus study table"
           />
-          <div className="floating-card">
-            <span className="success-icon">
-              <Icon name="check" size={18} />
-            </span>
-            <span>
-              <b>1,248 items reunited</b>
-              <small>by the UG community</small>
-            </span>
-          </div>
+          {stats.data && (
+            <div className="floating-card">
+              <span className="success-icon">
+                <Icon name="check" size={18} />
+              </span>
+              <span>
+                <b>{plural(stats.data.itemsReunited, "item")} reunited</b>
+                <small>by the UG community</small>
+              </span>
+            </div>
+          )}
         </div>
       </section>
       <section className="section">
@@ -91,14 +106,23 @@ export function Home() {
             View all <Icon name="arrow" size={16} />
           </button>
         </div>
-        <div className="item-grid">
-          {items
-            .filter((i) => i.type === "found")
-            .slice(0, 4)
-            .map((i) => (
-              <ItemCard key={i.id} item={i} />
+        {found.isPending ? (
+          <SkeletonCards count={4} className="item-grid" />
+        ) : found.isError ? (
+          <ErrorState error={found.error} onRetry={() => found.refetch()} />
+        ) : found.data.items.length === 0 ? (
+          <EmptyState
+            icon="file"
+            title="No found items yet"
+            text="When someone reports a found item, it will appear here."
+          />
+        ) : (
+          <div className="item-grid">
+            {found.data.items.map((i) => (
+              <ItemCard key={i._id} item={i} />
             ))}
-        </div>
+          </div>
+        )}
       </section>
       <section className="section">
         <div className="section-head">
@@ -107,13 +131,23 @@ export function Home() {
             <h2>Recently reported lost</h2>
           </div>
         </div>
-        <div className="lost-row">
-          {items
-            .filter((i) => i.type === "lost")
-            .map((i) => (
-              <ItemCard key={i.id} item={i} compact />
+        {lost.isPending ? (
+          <SkeletonCards count={2} className="lost-row" />
+        ) : lost.isError ? (
+          <ErrorState error={lost.error} onRetry={() => lost.refetch()} />
+        ) : lost.data.items.length === 0 ? (
+          <EmptyState
+            icon="search"
+            title="No lost items reported"
+            text="Lost item reports from students will appear here."
+          />
+        ) : (
+          <div className="lost-row">
+            {lost.data.items.map((i) => (
+              <ItemCard key={i._id} item={i} compact />
             ))}
-        </div>
+          </div>
+        )}
       </section>
       <section className="section how">
         <div className="center-head">

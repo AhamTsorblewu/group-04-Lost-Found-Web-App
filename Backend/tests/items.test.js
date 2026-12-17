@@ -44,6 +44,16 @@ describe("browsing items", () => {
     );
   });
 
+  test("search matches partial words, category and reference, and treats input literally", async () => {
+    expect(titles(await api().get("/api/items?q=lapt"))).toEqual(["Black HP laptop"]);
+    expect(titles(await api().get("/api/items?q=electronics"))).toContain("White AirPods case");
+
+    const [laptop] = (await api().get("/api/items?q=laptop")).body.data.items;
+    expect(titles(await api().get(`/api/items?q=${laptop.ref.toLowerCase()}`))).toEqual(["Black HP laptop"]);
+
+    expect(titles(await api().get("/api/items?q=.*"))).toEqual([]);
+  });
+
   test("rejects bad filter values", async () => {
     expect((await api().get("/api/items?category=Phones")).status).toBe(400);
     expect((await api().get("/api/items?limit=500")).status).toBe(400);

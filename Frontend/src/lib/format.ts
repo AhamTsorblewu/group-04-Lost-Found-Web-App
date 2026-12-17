@@ -1,5 +1,90 @@
-import type { ItemType } from "../types/ui";
+import type { ItemStatus, ItemType } from "../types/api";
 
 export function itemTypeLabel(type: ItemType) {
   return type === "found" ? "Found" : "Lost";
 }
+
+const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {
+  active: "Active",
+  claimed: "Claimed",
+  returned: "Returned",
+  removed: "Removed",
+};
+export const itemStatusLabel = (status: ItemStatus) => ITEM_STATUS_LABELS[status];
+
+export const NO_PHOTO = "/assets/no-photo.svg";
+export const coverImage = (item?: { images?: string[] } | null) => item?.images?.[0] ?? NO_PHOTO;
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** "Today, 10:24 AM", "Yesterday, 3:00 PM" or "18 Jun 2025" */
+export function formatDate(iso?: string) {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  // A date picked in a form is stored as midnight UTC: show that calendar day, without a time
+  const dateOnly =
+    date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
+  const timeZone = dateOnly ? "UTC" : undefined;
+  const day = (value: Date) => value.toLocaleDateString("en-CA", { timeZone });
+
+  const relative =
+    day(date) === day(new Date())
+      ? "Today"
+      : day(date) === day(new Date(Date.now() - DAY))
+        ? "Yesterday"
+        : null;
+
+  if (relative) {
+    return dateOnly
+      ? relative
+      : `${relative}, ${date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+  }
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone,
+  });
+}
+
+/** "18 Jun 2025, 10:42 AM" */
+export function formatDateTime(iso?: string) {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  const day = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  return `${day}, ${time}`;
+}
+
+export function timeAgo(iso?: string) {
+  if (!iso) return "—";
+  const elapsed = Date.now() - new Date(iso).getTime();
+  const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
+  if (elapsed < 60_000) return "Just now";
+  if (elapsed < 60 * 60_000) return plural(Math.floor(elapsed / 60_000), "minute");
+  if (elapsed < DAY) return plural(Math.floor(elapsed / (60 * 60_000)), "hour");
+  if (elapsed < 2 * DAY) return "Yesterday";
+  if (elapsed < 7 * DAY) return plural(Math.floor(elapsed / DAY), "day");
+  return formatDate(iso);
+}
+
+/** The value an <input type="date"> expects */
+export const toDateInput = (iso?: string) => (iso ? new Date(iso).toISOString().slice(0, 10) : "");
+
+export const initials = (name?: string) =>
+  (name ?? "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0]!.toUpperCase())
+    .join("") || "?";
+
+/** "Kwame Mensah" -> "Kwame M.", so public pages don't show full names */
+export const shortName = (name?: string) => {
+  const [first = "", ...rest] = (name ?? "").split(/\s+/).filter(Boolean);
+  const last = rest.at(-1);
+  return last ? `${first} ${last[0]}.` : first;
+};
+
+export const plural = (count: number, word: string) =>
+  `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;

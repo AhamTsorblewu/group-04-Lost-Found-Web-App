@@ -22,6 +22,9 @@ const EDITABLE_FIELDS = [
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// ?q= matches part of a word too ("lap" finds a laptop), and listing references
+const SEARCH_FIELDS = ["title", "description", "location", "category", "ref"];
+
 const isOwnerOrAdmin = (item, user) =>
   user.role === "admin" || String(item.postedBy) === String(user.id);
 
@@ -39,7 +42,10 @@ module.exports.listItems = async (req, res) => {
 
   if (type) filter.type = type;
   if (category) filter.category = category;
-  if (q) filter.$text = { $search: q };
+  if (q) {
+    const match = { $regex: escapeRegex(q), $options: "i" };
+    filter.$or = SEARCH_FIELDS.map((field) => ({ [field]: match }));
+  }
   if (location) filter.location = { $regex: escapeRegex(location), $options: "i" };
   if (from || to) {
     filter.date = {};

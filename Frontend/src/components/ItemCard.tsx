@@ -1,17 +1,24 @@
+import { coverImage, formatDate, itemTypeLabel } from "../lib/format";
+import { go } from "../lib/router";
+import type { Item } from "../types/api";
 import { Icon } from "./Icon";
 import { StatusBadge } from "./StatusBadge";
-import { itemTypeLabel } from "../lib/format";
-import { go } from "../lib/router";
-import type { Item } from "../types/ui";
 
-export function ItemCard({ item, compact = false }: { item: Item; compact?: boolean }) {
+export function ItemCard({
+  item,
+  compact = false,
+  canClaim = true,
+}: {
+  item: Item;
+  compact?: boolean;
+  /** false for your own listings, which you can't claim */
+  canClaim?: boolean;
+}) {
+  const open = () => go("item", { id: item._id });
   return (
-    <article
-      className={`item-card ${compact ? "compact" : ""}`}
-      onClick={() => go("item", { id: item.id })}
-    >
+    <article className={`item-card ${compact ? "compact" : ""}`} onClick={open}>
       <div className="item-image">
-        <img src={item.image} alt="" />
+        <img src={coverImage(item)} alt="" loading="lazy" />
         <StatusBadge status={itemTypeLabel(item.type)} />
       </div>
       <div className="item-content">
@@ -25,7 +32,7 @@ export function ItemCard({ item, compact = false }: { item: Item; compact?: bool
           </span>
           <span>
             <Icon name="calendar" size={15} />
-            {item.date}
+            {formatDate(item.date)}
           </span>
         </div>
         <div className="item-actions">
@@ -33,17 +40,17 @@ export function ItemCard({ item, compact = false }: { item: Item; compact?: bool
             className="text-link"
             onClick={(event) => {
               event.stopPropagation();
-              go("item", { id: item.id });
+              open();
             }}
           >
             View details <Icon name="arrow" size={16} />
           </button>
-          {item.type === "found" && (
+          {canClaim && item.type === "found" && item.status === "active" && (
             <button
               className="card-claim"
               onClick={(event) => {
                 event.stopPropagation();
-                go("claim", { id: item.id });
+                go("claim", { id: item._id });
               }}
             >
               Claim Item
