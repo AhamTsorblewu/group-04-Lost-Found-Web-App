@@ -13,13 +13,19 @@ cloudinary.config({ secure: true }); // credentials are read from CLOUDINARY_URL
 const ROOT_FOLDER = "findit";
 const SIGNED_LINK_SECONDS = 5 * 60;
 
+// Cloudinary keeps PDFs as "raw" files. For those the file extension is part of the public id
+// (that is how Cloudinary names raw files), and they are downloaded by that id alone, without a
+// separate format. Images are the other way round: the id has no extension and the format is
+// given separately.
+const isRaw = (file) => file.detected.mime === "application/pdf";
+
 const upload = (file, folder, type) =>
   new Promise((resolve, reject) => {
     const stream = cloudinary.uploader.upload_stream(
       {
         folder: `${ROOT_FOLDER}/${folder}`,
-        public_id: crypto.randomBytes(16).toString("hex"),
-        resource_type: file.detected.mime === "application/pdf" ? "raw" : "image",
+        public_id: crypto.randomBytes(16).toString("hex") + (isRaw(file) ? file.detected.ext : ""),
+        resource_type: isRaw(file) ? "raw" : "image",
         type,
       },
       (err, result) => (err ? reject(err) : resolve(result))
@@ -28,6 +34,7 @@ const upload = (file, folder, type) =>
   });
 
 // Private keys look like: cloudinary:<resource_type>:<format>:<public_id>
+// (the format is kept for the frontend, which shows PDFs and images differently)
 const parseKey = (key) => {
   const [driver, resourceType, format, ...rest] = String(key).split(":");
   if (driver !== "cloudinary" || !rest.length) return null;
@@ -69,7 +76,8 @@ module.exports = {
     const parsed = parseKey(key);
     if (!parsed) return res.status(404).json({ message: "File not found" });
 
-    const url = cloudinary.utils.private_download_url(parsed.publicId, parsed.format, {
+    const format = parsed.resourceType === "raw" ? undefined : parsed.format;
+    const url = cloudinary.utils.private_download_url(parsed.publicId, format, {
       resource_type: parsed.resourceType,
       type: "authenticated",
       expires_at: Math.floor(Date.now() / 1000) + SIGNED_LINK_SECONDS,

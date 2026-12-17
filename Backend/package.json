@@ -9,6 +9,7 @@
     "dev": "nodemon index.js",
     "dev:memory": "node scripts/devMemory.js",
     "create-admin": "node scripts/createAdmin.js",
+    "check-cloudinary": "node scripts/checkCloudinary.js",
     "seed": "node scripts/seed.js"
   },
   "repository": {
