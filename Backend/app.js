@@ -9,6 +9,8 @@ const csrf = require("./middleware/csrf");
 const responseShape = require("./middleware/responseShape");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 const storage = require("./services/storage");
+const { settings } = require("./config/settings");
+const publicConfig = require("./config/publicConfig");
 
 const MINUTE = 60 * 1000;
 
@@ -22,30 +24,19 @@ const limiter = (max, windowMs, message, options = {}) =>
     ...options,
   });
 
-// "1" or "2" (proxies in front of the app), or "true"/"false"; unset means none, except in production
-const trustProxy = () => {
-  const value = process.env.TRUST_PROXY;
-  if (value === undefined || value === "") return process.env.NODE_ENV === "production" ? 1 : false;
-  if (value === "true" || value === "false") return value === "true";
-  return /^\d+$/.test(value) ? Number(value) : value;
-};
-
-// A browser's Origin header never ends in "/", so "https://app.example/" would match nothing
-// and CORS would fail with no hint why. Unset means no cross-origin access at all.
-const clientOrigin = () => process.env.CLIENT_URL?.trim().replace(/\/+$/, "") || undefined;
-
 const createApp = () => {
   const app = express();
+  const rateLimits = settings.rateLimits; // a bad value stops the app here, naming the variable
 
   // Behind Render/Railway's proxy, so rate limits see the real client IP
-  app.set("trust proxy", trustProxy());
+  app.set("trust proxy", settings.trustProxy);
 
   app.use(helmet());
-  app.use(cors({ origin: clientOrigin(), credentials: true }));
+  app.use(cors({ origin: settings.clientUrl, credentials: true }));
 
   // A generous limit for the API as a whole (one page load makes several requests, and a
   // campus can share one IP). The sign-in and sign-up limits are stricter and further down.
-  app.use("/api", limiter(Number(process.env.RATE_LIMIT_MAX) || 1500, 15 * MINUTE, "Too many requests, please slow down"));
+  app.use("/api", limiter(rateLimits.api, 15 * MINUTE, "Too many requests, please slow down"));
 
   // Request size limits. File uploads have their own limits in middleware/upload.js.
   app.use(express.json({ limit: "100kb" }));
@@ -76,7 +67,7 @@ const createApp = () => {
   // Password guessing. Only failed attempts count, so signing in normally never uses it up.
   // One limit per account and address, so one student can't be locked out from everywhere, and
   // a wider one per address, so a single machine can't try many accounts.
-  const attempts = Number(process.env.AUTH_RATE_LIMIT_MAX) || 10;
+  const attempts = rateLimits.failedLogins;
   const loginMessage = "Too many login attempts. Try again in 15 minutes";
   const email = (req) => String(req.body?.email ?? "").trim().toLowerCase().slice(0, 254);
   app.use(
@@ -93,7 +84,7 @@ const createApp = () => {
   app.use(
     "/api/auth/register",
     limiter(
-      Number(process.env.REGISTER_RATE_LIMIT_MAX) || 20,
+      rateLimits.registrations,
       60 * MINUTE,
       "Too many accounts created from this connection. Try again later",
       { keyGenerator: (req) => ipKeyGenerator(req.ip) }
@@ -105,6 +96,8 @@ const createApp = () => {
   app.get("/api/health", (req, res) => {
     res.status(200).json({ ok: true });
   });
+
+  app.get("/api/config", (req, res) => res.status(200).json(publicConfig()));
 
   app.use("/api/auth", require("./routes/auth"));
   app.use("/api/users", require("./routes/users"));

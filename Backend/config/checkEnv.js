@@ -1,12 +1,21 @@
-// Start-up checks for production settings that are easy to get wrong and silent when you do.
-// index.js prints the warnings and refuses to start on an error. Outside production nothing is
-// checked, so local development and the tests are unaffected.
+// Start-up checks for settings that are easy to get wrong and silent when you do.
+// index.js prints the warnings and refuses to start on an error.
+//   - Everywhere: a number or true/false setting that can't be read is an error that names it.
+//   - Production only: weak or missing production settings. Development and the tests are not
+//     held to these.
+const { createSettings, settingProblems } = require("./settings");
+
 const MIN_SECRET_LENGTH = 32;
 
 const checkEnv = (env = process.env) => {
-  const errors = [];
+  const errors = settingProblems(createSettings(env));
   const warnings = [];
   if (env.NODE_ENV !== "production") return { errors, warnings };
+
+  // (index.js already refuses to start without MONGODB_URI)
+  if (/\/\/[^/]*(localhost|127\.0\.0\.1)/i.test(env.MONGODB_URI || "")) {
+    warnings.push("MONGODB_URI points at this machine. Is that really the production database?");
+  }
 
   // Anyone who can guess this can sign a token for any user, including an admin
   if ((env.JWT_SECRET || "").length < MIN_SECRET_LENGTH) {
@@ -38,6 +47,18 @@ const checkEnv = (env = process.env) => {
   if (env.TRUST_PROXY === "true") {
     warnings.push(
       'TRUST_PROXY=true trusts every X-Forwarded-For entry, so a client can pick its own IP and slip past the rate limits. Use the number of proxies in front of the app (for example 1).'
+    );
+  }
+
+  // Open registration is the default, and the default is easy to forget about
+  if (!env.ALLOWED_EMAIL_DOMAIN?.trim()) {
+    warnings.push(
+      "ALLOWED_EMAIL_DOMAIN is not set, so anyone with any email address can register. Set it (for example st.ug.edu.gh) to restrict registration to the university."
+    );
+  }
+  if (!env.REQUIRE_VERIFICATION?.trim()) {
+    warnings.push(
+      "REQUIRE_VERIFICATION is not set, so unverified students can post and claim. Set it to true to require an approved student ID first, or to false to confirm that this is intended."
     );
   }
 

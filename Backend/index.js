@@ -2,6 +2,8 @@ require("dotenv").config();
 
 const connectDB = require("./config/database");
 
+const { settings } = require("./config/settings");
+
 const REQUIRED_ENV = ["MONGODB_URI", "JWT_SECRET"];
 const missing = REQUIRED_ENV.filter((key) => !process.env[key]);
 if (missing.length) {
@@ -19,7 +21,8 @@ if (errors.length) {
 // Required after the env check: storage config is read when the app is built
 const createApp = require("./app");
 
-const PORT = process.env.PORT || 3000;
+// checkEnv has already refused a PORT that isn't a number
+const PORT = settings.port;
 
 const start = async () => {
   await connectDB();
