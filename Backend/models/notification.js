@@ -1,17 +1,5 @@
 const mongoose = require("mongoose");
-
-const TYPES = [
-  "claim_received", // finder: someone claimed your item
-  "claim_under_review", // claimant: the finder opened your claim
-  "claim_approved",
-  "claim_rejected",
-  "claim_returned",
-  "dispute_opened", // the other party + admins
-  "dispute_resolved", // both parties
-  "listing_removed", // owner: an admin removed your listing
-  "verification_approved",
-  "verification_rejected",
-];
+const { NOTIFICATION_TYPES: TYPES } = require("../config/constants");
 
 const notificationSchema = new mongoose.Schema(
   {

@@ -40,6 +40,21 @@ const CLAIM_SYSTEM_NOTES = {
 };
 const DISPUTE_OUTCOMES = ["approve", "reject", "dismiss"];
 
+// The kinds of in-app notification. The frontend has a title and an icon for each of them
+// (Frontend/src/lib/notifications.ts); a test keeps the two lists equal.
+const NOTIFICATION_TYPES = [
+  "claim_received", // finder: someone claimed your item
+  "claim_under_review", // claimant: the finder opened your claim
+  "claim_approved",
+  "claim_rejected",
+  "claim_returned",
+  "dispute_opened", // the other party + admins
+  "dispute_resolved", // both parties
+  "listing_removed", // owner: an admin removed your listing
+  "verification_approved",
+  "verification_rejected",
+];
+
 const AUDIT_TARGET_TYPES = ["user", "item", "claim"];
 
 // Human-readable reference numbers: FND-24001, LST-24002, CLM-10001. The numbers continue from
@@ -132,6 +147,7 @@ module.exports = {
   CLAIM_SYSTEM_NOTES,
   DISPUTE_OUTCOMES,
   AUDIT_TARGET_TYPES,
+  NOTIFICATION_TYPES,
   REFS,
   LIMITS,
   PHONE_PATTERN,
