@@ -12,7 +12,11 @@ const storage = require("./storage");
 const audit = require("./audit");
 const { notify, notifyAdmins } = require("./notify");
 const httpError = require("../utils/httpError");
-const { REFS, DISPUTABLE_CLAIM_STATUSES: DISPUTABLE_STATUSES } = require("../config/constants");
+const {
+  REFS,
+  DISPUTABLE_CLAIM_STATUSES: DISPUTABLE_STATUSES,
+  CLAIM_SYSTEM_NOTES,
+} = require("../config/constants");
 const { isAdmin, sameId } = require("../utils/permissions");
 
 const { OPEN_STATUSES } = Claim;
@@ -100,7 +104,7 @@ const createClaim = async ({ itemId, user, answer, details, files }) => {
     answer,
     answerMatches: await item.checkVerificationAnswer(answer),
     details,
-    history: [historyEntry("Pending", user.id, "Claim submitted")],
+    history: [historyEntry("Pending", user.id, CLAIM_SYSTEM_NOTES.submitted)],
   });
   await claim.validate(); // before uploading anything
 
@@ -134,7 +138,7 @@ const markUnderReview = async (claim, user) => {
     ["Pending"],
     "Under Review",
     user.id,
-    "The finder is reviewing your claim"
+    CLAIM_SYSTEM_NOTES.underReview
   );
   if (!updated) return Claim.findById(claim._id);
 

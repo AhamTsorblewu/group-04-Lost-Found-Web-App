@@ -32,8 +32,6 @@ const STAGE_LABELS: Record<ClaimStatus, string> = {
   Disputed: "Disputed",
   Returned: "Item returned",
 };
-// Notes the system writes itself add nothing to the timeline
-const BORING_NOTES = ["Claim submitted", "The finder is reviewing your claim"];
 
 /** The claim's real history as timeline stages, plus what is expected next */
 export function timelineStages(claim: Pick<Claim, "status" | "history">): Stage[] {
@@ -48,7 +46,7 @@ export function timelineStages(claim: Pick<Claim, "status" | "history">): Stage[
           : entry.status === "Pending" || entry.status === "Under Review"
             ? "current"
             : "done";
-    const note = entry.note && !BORING_NOTES.includes(entry.note) ? ` · ${entry.note}` : "";
+    const note = entry.note && !entry.automatic ? ` · ${entry.note}` : "";
     return { label: STAGE_LABELS[entry.status], state, note: `${formatDateTime(entry.at)}${note}` };
   });
 

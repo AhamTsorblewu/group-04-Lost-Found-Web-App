@@ -1,6 +1,6 @@
 // How a claim is loaded and shown, depending on who is looking at it.
 // Used by the claims controller and the admin controller.
-const { CONTACT_RELEASED_STATUSES } = require("../config/constants");
+const { CONTACT_RELEASED_STATUSES, CLAIM_SYSTEM_NOTES } = require("../config/constants");
 const { isAdmin, sameId } = require("./permissions");
 
 const ITEM_FIELDS = "ref type title category images status location date verificationQuestion";
@@ -46,7 +46,13 @@ const serializeClaim = (claim, user) => {
       url: `/api/claims/${claim.ref}/proof/${i}`,
       format: fileFormat(key),
     })),
-    history: claim.history.map((h) => ({ status: h.status, at: h.at, by: nameRef(h.by), note: h.note })),
+    history: claim.history.map((h) => ({
+      status: h.status,
+      at: h.at,
+      by: nameRef(h.by),
+      note: h.note,
+      automatic: Object.values(CLAIM_SYSTEM_NOTES).includes(h.note),
+    })),
     createdAt: claim.createdAt,
     updatedAt: claim.updatedAt,
   };

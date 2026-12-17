@@ -21,13 +21,14 @@ test("details without notes are left alone", () => {
 });
 
 const at = "2026-01-02T10:00:00.000Z";
-const entry = (status: any, note?: string) => ({ status, at, by: null, note });
+const entry = (status: any, note?: string, automatic = false) => ({ status, at, by: null, note, automatic });
 
 test("the timeline follows the real history and marks what comes next", () => {
   const stages = timelineStages({
     status: "Under Review",
-    history: [entry("Pending", "Claim submitted"), entry("Under Review", "The finder is reviewing your claim")],
+    history: [entry("Pending", "Claim submitted", true), entry("Under Review", "The finder is reviewing your claim", true)],
   });
+  assert.ok(stages.every((s) => !s.note.includes("·")), "system notes are not repeated on the timeline");
   assert.deepEqual(stages.map((s) => [s.label, s.state]), [
     ["Claim submitted", "done"],
     ["Under review", "current"],

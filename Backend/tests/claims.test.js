@@ -54,6 +54,8 @@ describe("the claim flow, end to end", () => {
       "Approved",
       "Returned",
     ]);
+    // Only the notes the system wrote itself are flagged, so the timeline can skip them
+    expect(returned.body.data.claim.history.map((h) => h.automatic)).toEqual([true, true, false, false]);
     expect((await api().get(`/api/items/${item._id}`)).body.data.item.status).toBe("returned");
     expect((await api().get("/api/stats")).body.data.itemsReunited).toBe(1);
   });

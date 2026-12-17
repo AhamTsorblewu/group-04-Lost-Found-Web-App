@@ -32,6 +32,12 @@ const OPEN_CLAIM_STATUSES = ["Pending", "Under Review"];
 const DISPUTABLE_CLAIM_STATUSES = ["Pending", "Under Review", "Approved", "Rejected"];
 // Once a claim is in one of these, the two parties see each other's contact details
 const CONTACT_RELEASED_STATUSES = ["Approved", "Returned"];
+// Notes the system writes into a claim's history by itself. They are flagged as `automatic` in the
+// API, so the timeline can leave out what adds nothing instead of matching on the wording.
+const CLAIM_SYSTEM_NOTES = {
+  submitted: "Claim submitted",
+  underReview: "The finder is reviewing your claim",
+};
 const DISPUTE_OUTCOMES = ["approve", "reject", "dismiss"];
 
 const AUDIT_TARGET_TYPES = ["user", "item", "claim"];
@@ -123,6 +129,7 @@ module.exports = {
   OPEN_CLAIM_STATUSES,
   DISPUTABLE_CLAIM_STATUSES,
   CONTACT_RELEASED_STATUSES,
+  CLAIM_SYSTEM_NOTES,
   DISPUTE_OUTCOMES,
   AUDIT_TARGET_TYPES,
   REFS,

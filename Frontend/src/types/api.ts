@@ -79,7 +79,14 @@ export type ClaimItem = Pick<
   | "verificationQuestion"
 >;
 
-export type ClaimHistoryEntry = { status: ClaimStatus; at: string; by: Ref | null; note?: string };
+export type ClaimHistoryEntry = {
+  status: ClaimStatus;
+  at: string;
+  by: Ref | null;
+  note?: string;
+  /** the note was written by the system itself ("Claim submitted"), so it says nothing new */
+  automatic?: boolean;
+};
 
 export type Claim = {
   _id: string;
