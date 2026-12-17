@@ -250,7 +250,7 @@ The hosting provider is not known, so nothing below is invented. Items marked BL
 | `MONGODB_URI` | Atlas, db `findit` | production cluster/database; allow the host's IP in Atlas network access | **PASS** (works); production value **BLOCKED** |
 | `JWT_SECRET` | 96 characters | at least 32 random characters. **Enforced at start-up in production now.** Use a different secret from development | **PASS** |
 | `CLIENT_URL` | `http://localhost:8443` | the exact origin of the frontend if (and only if) it is on another origin. No path; a trailing slash is now tolerated | **BLOCKED** |
-| `SERVER_URL` | `http://localhost:3000` | with local storage, the public origin of the site (baked into photo URLs). Not used by Cloudinary | **BLOCKED** |
+| `SERVER_URL` | `http://localhost:3000` | with local storage, the public origin of the site (baked into photo URLs). Not used by Cloudinary | **Superseded:** photo addresses are now relative and nothing reads `SERVER_URL` any more ([HARDCODED_VALUES_AUDIT.md](HARDCODED_VALUES_AUDIT.md) section 9) |
 | `STORAGE_DRIVER` | unset (local) | `cloudinary`, or `local` with `UPLOAD_DIR` on a persistent disk | **BLOCKED** |
 | `CLOUDINARY_URL` | unset | required for `cloudinary` | **BLOCKED** |
 | `TRUST_PROXY` | unset | see below | **BLOCKED** |

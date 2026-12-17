@@ -263,7 +263,9 @@ These parts of the Figma design have no backend behind them. They are shown disa
 explanation) or left out:
 
 - Private notes on a listing, "Save draft", profile photo, notification preferences and password
-  change.
+  change. The controls are disabled and say "Not available yet". The in-app notifications about
+  claims, disputes and listings are always on, and the profile says so. See
+  [HARDCODED_VALUES_AUDIT.md](HARDCODED_VALUES_AUDIT.md) section 9.
 - Admin audit log: free-text search, date range and export (the endpoint filters by event group,
   record type and actor only). Item list sorting.
 - Lost items have no claim flow, so the contact action on a lost item is a dead end by design of

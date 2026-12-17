@@ -4,8 +4,11 @@
 
 Nothing was pushed, merged or deployed. The real `findit` database was not touched: every test ran
 against an in-memory MongoDB, and the start-up checks described in section 7 stop before they
-connect. No secret value appears in this report or in any committed file. Your uncommitted
-`Footer.tsx` change (`© 2025` to `© 2026`) is still uncommitted and was never staged.
+connect. No secret value appears in this report or in any committed file.
+
+**Follow-up (second pass, same branch):** the remaining issues listed in section 8 were
+addressed; section 9 records what was decided and what is still unverified. Your `Footer.tsx`
+edit (`© 2025` to `© 2026`) was replaced by the current year, as you asked, in its own commit.
 
 ## 1. Summary
 
@@ -29,8 +32,10 @@ nothing to keep them equal:
 The fix is one source for each kind of value, not a pile of new environment variables. Section 4
 explains why each value went where it did.
 
-**Tests after the changes:** backend 110 of 110 (was 102), frontend unit 38 of 38 (was 33), type
+**Tests after the first pass:** backend 110 of 110 (was 102), frontend unit 38 of 38 (was 33), type
 check clean, production build succeeds, end to end 28 of 28 in real Chrome.
+**After the second pass (section 9):** backend 118, frontend unit 46, end to end 37, type check
+clean, build succeeds.
 
 ## 2. How values were classified
 
@@ -155,11 +160,11 @@ Most changes are invisible. These are not:
 | Start-up behaviour, run by hand | `PORT=eighty` stops with `PORT must be a whole number…`; a production start with a short `JWT_SECRET` and nothing decided prints the three warnings and the error, and exits; a missing `MONGODB_URI` is named. Each exits before any database connection is attempted |
 | Search for the original patterns afterwards | No `localhost`, ports, role strings, `maxLength={number}`, category or status lists, `86_400_000`, or bare locale strings remain in application code outside the files listed in section 5. What the search still finds is comments and examples |
 
-**Not tested:** the real Atlas database (deliberately), real Cloudinary (still no credentials),
-and the screen shown when `/api/config` fails to load (it reuses the existing error component and
-was not exercised in a browser).
+**Not tested in the first pass:** the real Atlas database (deliberately), real Cloudinary (still no
+credentials), and the screen shown when `/api/config` fails to load. The last one is now covered;
+see section 9.
 
-## 8. Remaining issues for your attention
+## 8. Remaining issues after the first pass (status in section 9)
 
 1. **Placeholder controls from the design are still in the interface.** I did not remove them
    because you asked me not to delete features, but they are not real:
@@ -181,3 +186,121 @@ was not exercised in a browser).
    is loaded from a third party. See [PRE_DEPLOYMENT_AUDIT.md](PRE_DEPLOYMENT_AUDIT.md).
 7. **Footer:** the year, and "Built for the University of Ghana community.", were not touched, to
    keep your uncommitted edit intact (section 5).
+
+## 9. Second pass: what was done about those issues
+
+Status of each item in section 8:
+
+| # | Item | Status |
+| --- | --- | --- |
+| 1 | Placeholder controls | **Resolved: made visibly unavailable.** Nothing removed, nothing invented |
+| 2 | `SERVER_URL` in `Backend/.env` | **Resolved:** unnecessary, removed from the local file |
+| 3 | Open registration, optional verification | **Still your decision** (now also explained on the verification screen) |
+| 4 | Deploy order | **Unchanged:** backend first. Now verified to fail cleanly, see below |
+| 5 | `robots: { index: false }` | **Unchanged**, decide before launch |
+| 6 | Cloudinary, hosting, unused images, Google Fonts | **Unchanged and unverified**, see "Still unverified" |
+| 7 | Footer year | **Resolved:** `new Date().getFullYear()` |
+
+### Placeholder controls: does the backend support them?
+
+I checked the models and controllers rather than assuming.
+
+| Control | Backend support | Decision |
+| --- | --- | --- |
+| Profile photo ("Change photo") | None. The `User` model has no avatar field and `PATCH /api/users/me` accepts only name, phone and programme | Button stays, disabled, with "Not available yet" beside it |
+| Notification preferences | None. There is no preference field and no endpoint. The server always creates in-app notifications for claims, disputes and listing events | The fake switches are gone. The three real notification kinds are labelled "Always on", which is true. "Platform announcements" has no backing feature and is labelled "Not available yet". The note says choosing what you receive is not available |
+| Private notes on a listing | None. The `Item` model has no such field | Both fields stay disabled with the placeholder "Not available yet" and a plain explanation |
+
+The old design showed three of the four switches pre-ticked although nothing was stored, which
+looked like working settings. That was the misleading part, so it is what changed. No backend
+feature was invented and no control was deleted. If you later want any of them, each needs a model
+field, an endpoint and a validator first (profile photos also depend on the unverified Cloudinary
+setup).
+
+### `Backend/.env` and `SERVER_URL`
+
+`SERVER_URL` is not needed. Evidence: no source file, script, test, Postman collection or frontend
+file reads it at HEAD; the last reader was removed in `3a4f7c7` when photo addresses became relative;
+the stored value pointed at localhost. I deleted only that one line from the local, git-ignored
+`.env`. No other line was changed and no value was printed. The remaining keys are `MONGODB_URI`,
+`JWT_SECRET`, `PORT`, `CLIENT_URL`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. `.env` is still
+git-ignored. `.env.example` was already accurate. A new test now proves it in both directions: every
+variable the code reads is documented, and nothing is documented that the code does not read. (If a
+hosting platform sets its own `SERVER_URL`, it is harmless.)
+
+### `/api/config` review and failure behaviour
+
+Findings, all checked in real Chrome against a real backend:
+
+| Situation | What the user sees |
+| --- | --- |
+| Config returns 500 | "Something went wrong on our side. Please try again." with **Try again**; recovers when the server does. No server text leaks |
+| Server unreachable (connection refused) | "Can't reach the server" with Try again |
+| Server (or a host's catch-all page) answers 200 with HTML | "The server sent an unexpected response" |
+| Config is missing fields (a different backend version) | "The server's settings are incomplete." The app used to render a blank page here; `isCompleteConfig` now guards it |
+
+The error and loading states were also stretched across the whole page; they are now centred in the
+existing card style. In each case no half-working app is shown.
+
+### Frontend and backend consistency
+
+A new backend test (`tests/contract.test.js`, 8 tests) checks what `/api/config` *says* against what
+the API *enforces*: the maximum item field length is accepted and one more is refused (with the
+field named); every advertised category is accepted and an unknown one refused; password minimum
+and maximum; the phone pattern; photo count and file size limits; and that the open and disputable
+statuses are real claim statuses. A frontend test (`tests/contract.test.ts`) loads the backend's
+`constants.js` and checks the frontend's own tables against it: roles, every item type and status
+has wording, every claim status has a timeline label, every notification type has its own title and
+icon, and notification links use the claim reference prefix. I confirmed these fail when drift is
+injected, then removed the injection. `NOTIFICATION_TYPES` moved from the notification model into
+`config/constants.js` so there is one list.
+
+### Remaining duplicated rules
+
+Fixed: the "Posted items" status filter (it kept its own list) and the admin list's item type
+filter now come from `/api/config`.
+
+Deliberately kept, because they are presentation rather than rules, or have no shared source on
+the backend to check against:
+
+- verification-status labels in the admin users and verifications screens;
+- the dispute outcome options;
+- dashboard stat groupings (Approved + Returned, Rejected);
+- the Found / Lost tab order on the post form;
+- `lib/admin.ts` audit groups and action labels. The audit action strings are not in
+  `constants.js`, so a contract test is not possible until they are;
+- the `CLM-\d+` pattern used to link claim references in notification text.
+
+### Other things noticed (not changed)
+
+- The footer "Support" entries (About, Help Centre, Privacy) have no handlers. They are dead
+  controls from the design, outside the list you gave me.
+- The verification screen served `account.requireVerification` but never used it. Its intro now
+  says whether verification is required or optional, matching the server.
+
+### Tests after the second pass
+
+| Check | Result |
+| --- | --- |
+| Backend (Jest, in-memory MongoDB) | **118 of 118** (110 before) |
+| Frontend unit | **46 of 46** (38 before) |
+| TypeScript | clean |
+| Production build | succeeds |
+| End to end (real Chrome) | **37 of 37** (28 before; 9 new: config-driven forms, config failure and recovery, unavailable controls, footer year) |
+
+### Still unverified
+
+These were not exercised in this work and remain deployment blockers or open decisions:
+
+1. **Cloudinary.** There are no Cloudinary credentials in `.env` and the tests use local storage or a
+   mock. Run `npm run check-cloudinary -- --i-confirm-this-is-a-development-account` with a
+   development account before relying on it.
+2. **Real database connectivity.** Every test here used an in-memory MongoDB, and the by-hand
+   start-up checks exit before connecting. The earlier pre-deployment audit did connect to Atlas;
+   nothing in this pass re-checked it, and the production database was not touched.
+3. **Hosting configuration.** Provider, `TRUST_PROXY`, same-origin versus split-origin
+   deployment and `CLIENT_URL` are undecided. The split-origin setup has never been run.
+4. **Policy decisions:** `ALLOWED_EMAIL_DOMAIN` and `REQUIRE_VERIFICATION`.
+5. **Deploy order:** backend before frontend.
+6. **Launch housekeeping:** the `robots` noindex setting, 11 unused sample images, Google Fonts from
+   a third party.
