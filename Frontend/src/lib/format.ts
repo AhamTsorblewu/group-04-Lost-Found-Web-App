@@ -1,3 +1,4 @@
+import { fileUrl } from "../api/client.ts";
 import type { Item, ItemStatus, ItemType } from "../types/api";
 
 export function itemTypeLabel(type: ItemType) {
@@ -13,7 +14,12 @@ const ITEM_STATUS_LABELS: Record<ItemStatus, string> = {
 export const itemStatusLabel = (status: ItemStatus) => ITEM_STATUS_LABELS[status];
 
 export const NO_PHOTO = "/assets/no-photo.svg";
-export const coverImage = (item?: { images?: string[] } | null) => item?.images?.[0] ?? NO_PHOTO;
+/** A stored photo (site-relative "/uploads/…" or an absolute Cloudinary URL) as a loadable URL */
+export const photoUrl = (stored: string) => fileUrl(stored);
+export const coverImage = (item?: { images?: string[] } | null) => {
+  const first = item?.images?.[0];
+  return first ? photoUrl(first) : NO_PHOTO;
+};
 
 const DAY = 24 * 60 * 60 * 1000;
 

@@ -8,7 +8,7 @@ import { Page } from "../components/Page";
 import { Banner, ErrorState, Loading } from "../components/States";
 import { UploadBox } from "../components/UploadBox";
 import { useMyItems } from "../hooks/useMyItems";
-import { toDateInput } from "../lib/format";
+import { photoUrl, toDateInput } from "../lib/format";
 import { getDraft, setDraft } from "../lib/postDraft";
 import { go } from "../lib/router";
 import { invalidateActivity } from "../lib/queryClient";
@@ -243,7 +243,7 @@ function ListingForm({
             />
             {kept.map((src, i) => (
               <div className="existing-image" key={src}>
-                <img src={src} alt="" />
+                <img src={photoUrl(src)} alt="" />
                 <span>{i === 0 ? "Current cover photo" : `Current photo ${i + 1}`}</span>
                 <button
                   type="button"

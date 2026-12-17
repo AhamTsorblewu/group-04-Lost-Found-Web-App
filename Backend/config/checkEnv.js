@@ -22,17 +22,17 @@ const checkEnv = (env = process.env) => {
   }
 
   const driver = (env.STORAGE_DRIVER || "local").toLowerCase();
-  if (driver === "local") {
-    if (!env.UPLOAD_DIR) {
-      warnings.push(
-        "STORAGE_DRIVER=local without UPLOAD_DIR: uploads go into the app folder and are lost whenever the host rebuilds or restarts it. Use STORAGE_DRIVER=cloudinary, or mount a persistent disk and set UPLOAD_DIR."
-      );
-    }
-    if (!env.SERVER_URL?.trim()) {
-      warnings.push(
-        "STORAGE_DRIVER=local without SERVER_URL: photo URLs are saved in the database as http://localhost:<port>/... and will never load for visitors. Set SERVER_URL to the public origin before anyone posts."
-      );
-    }
+  if (driver === "local" && !env.UPLOAD_DIR) {
+    warnings.push(
+      "STORAGE_DRIVER=local without UPLOAD_DIR: uploads go into the app folder and are lost whenever the host rebuilds or restarts it. Use STORAGE_DRIVER=cloudinary, or mount a persistent disk and set UPLOAD_DIR."
+    );
+  }
+
+  // The silent default is the easiest way to get the rate limits wrong
+  if (!env.TRUST_PROXY?.trim()) {
+    warnings.push(
+      "TRUST_PROXY is not set, so it defaults to 1 (one proxy in front of the app). Set it to match your hosting: 0 if the app is reached directly, 1 behind one reverse proxy or platform router, 2 behind a CDN plus a router. Too high lets visitors forge their IP past the rate limits; too low makes everyone share one limit."
+    );
   }
 
   if (env.TRUST_PROXY === "true") {

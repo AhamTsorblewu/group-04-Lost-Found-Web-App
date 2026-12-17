@@ -26,7 +26,6 @@ const run = (script) => execFileSync(process.execPath, [script], { stdio: "inher
   process.env.MONGODB_URI = mongo.getUri("findit");
   process.env.JWT_SECRET ||= crypto.randomBytes(32).toString("hex");
   process.env.PORT ||= "3000";
-  process.env.SERVER_URL ||= `http://localhost:${process.env.PORT}`;
   process.env.CLIENT_URL ||= "http://localhost:8443";
   // Never write uploads into the repo or a real Cloudinary account from a throwaway run
   process.env.STORAGE_DRIVER = "local";

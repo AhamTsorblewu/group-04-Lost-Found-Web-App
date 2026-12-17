@@ -38,7 +38,6 @@ export async function startApp(env: Record<string, string> = {}) {
       // longer than the start-up deadline below. Point it at the copy the backend tests use.
       MONGOMS_DOWNLOAD_DIR: path.join(backend, "node_modules", ".cache", "mongodb-memory-server"),
       PORT: String(apiPort),
-      SERVER_URL: apiUrl,
       SEED: "false",
       ADMIN_NAME: ADMIN.name,
       ADMIN_EMAIL: ADMIN.email,

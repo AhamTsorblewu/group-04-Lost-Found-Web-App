@@ -5,7 +5,6 @@ const path = require("path");
 
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET = "test-secret-not-for-production";
-process.env.SERVER_URL = "http://localhost:3999";
 process.env.STORAGE_DRIVER = "local";
 process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "findit-test-uploads-"));
 // High limits so tests aren't rate limited; app.test.js checks the limiter separately

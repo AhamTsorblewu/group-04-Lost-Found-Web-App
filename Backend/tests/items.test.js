@@ -171,6 +171,22 @@ describe("item photos", () => {
     expect(photo.headers["cross-origin-resource-policy"]).toBe("cross-origin");
   });
 
+  test("photo addresses carry no host or port, whatever address the request used", async () => {
+    const owner = await createUser();
+    const res = await multipartItem(api().post("/api/items").set(owner.auth).set("Host", "other-host.example:9999"), foundItem())
+      .attach("photos", PNG, "a.png")
+      .attach("photos", JPG, "b.jpg");
+
+    expect(res.status).toBe(201);
+    for (const url of res.body.data.item.images) {
+      expect(url).toMatch(/^\/uploads\/items\/[a-f0-9]{32}\.(png|jpg)$/);
+    }
+    // the stored value is what the API returns again later, from any host
+    const again = await api().get(`/api/items/${res.body.data.item._id}`).set("Host", "somewhere-else.test");
+    expect(again.body.data.item.images).toEqual(res.body.data.item.images);
+    expect((await api().get(res.body.data.item.images[1])).status).toBe(200);
+  });
+
   test("rejects files that aren't really images, and leaves nothing behind on failure", async () => {
     const owner = await createUser();
     const before = uploadedFiles().length;

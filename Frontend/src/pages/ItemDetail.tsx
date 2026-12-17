@@ -11,6 +11,7 @@ import { Banner, ErrorState, Loading } from "../components/States";
 import { StatusBadge } from "../components/StatusBadge";
 import {
   coverImage,
+  photoUrl,
   formatDate,
   initials,
   isOwnItem,
@@ -47,7 +48,7 @@ function Unavailable() {
 }
 
 function Gallery({ item }: { item: Item }) {
-  const images = item.images.length ? item.images : [coverImage(item)];
+  const images = item.images.length ? item.images.map(photoUrl) : [coverImage(item)];
   const [selected, setSelected] = useState(0);
   return (
     <div className="gallery">

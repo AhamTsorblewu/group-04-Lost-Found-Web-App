@@ -37,9 +37,16 @@ export const onSessionEnd = (listener: ((error: ApiError) => void) | null) => {
   sessionListener = listener;
 };
 
-/** Turns a server-relative file path (e.g. a claim proof) into one the browser can load */
-export const fileUrl = (path: string) =>
-  /^https?:/i.test(BASE) ? new URL(path, BASE).href : path;
+/**
+ * Turns a server-relative file path (a claim proof, a stored photo such as "/uploads/items/x.jpg")
+ * into one the browser can load. The backend stores no host name, so the page decides: with a
+ * relative API base the path is used as is (same origin), with an absolute one it is resolved
+ * against the API's origin. Absolute URLs (Cloudinary) pass through unchanged.
+ */
+export const resolveFileUrl = (path: string, base: string) =>
+  /^https?:/i.test(base) ? new URL(path, base).href : path;
+
+export const fileUrl = (path: string) => resolveFileUrl(path, BASE);
 
 type Query = Record<string, string | number | boolean | undefined | null>;
 

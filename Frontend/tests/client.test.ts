@@ -1,7 +1,8 @@
 // Run with: npm test  (Node strips the types itself)
 import { afterEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiError, errorMessage, onSessionEnd, request, toFormData } from "../src/api/client.ts";
+import { ApiError, errorMessage, onSessionEnd, request, resolveFileUrl, toFormData } from "../src/api/client.ts";
+import { coverImage, NO_PHOTO, photoUrl } from "../src/lib/format.ts";
 
 const realFetch = globalThis.fetch;
 let calls: { url: string; init: any }[] = [];
@@ -91,5 +92,32 @@ describe("api client", () => {
     respond(403, { message: "Forbidden" });
     await failure("/admin/stats");
     assert.equal(ended, 2);
+  });
+});
+
+describe("file URLs carry no host name of their own", () => {
+  const photo = "/uploads/items/0123456789abcdef0123456789abcdef.jpg";
+  const cloudinary = "https://res.cloudinary.com/demo/image/upload/v1/findit/items/abc.jpg";
+
+  test("with a relative API base a stored path is used as is (same origin)", () => {
+    assert.equal(resolveFileUrl(photo, "/api"), photo);
+    assert.equal(resolveFileUrl("/api/claims/1/proof/2", "/api"), "/api/claims/1/proof/2");
+  });
+
+  test("with an absolute API base it is resolved against the API's origin", () => {
+    assert.equal(resolveFileUrl(photo, "https://api.findit.example/api"), `https://api.findit.example${photo}`);
+    assert.equal(resolveFileUrl(photo, "http://localhost:5000/api"), `http://localhost:5000${photo}`);
+  });
+
+  test("an absolute URL (Cloudinary) is never rewritten", () => {
+    assert.equal(resolveFileUrl(cloudinary, "/api"), cloudinary);
+    assert.equal(resolveFileUrl(cloudinary, "https://api.findit.example/api"), cloudinary);
+  });
+
+  test("photoUrl and coverImage use it, and fall back to the placeholder", () => {
+    assert.equal(photoUrl(photo), photo);
+    assert.equal(coverImage({ images: [photo, cloudinary] }), photo);
+    assert.equal(coverImage({ images: [] }), NO_PHOTO);
+    assert.equal(coverImage(null), NO_PHOTO);
   });
 });
