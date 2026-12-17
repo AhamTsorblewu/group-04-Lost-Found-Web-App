@@ -73,7 +73,7 @@ export default function App() {
       case "claim":
         return <ClaimForm itemId={params.get("id")} />;
       case "claim-success":
-        return <SuccessScreen />;
+        return <SuccessScreen claimRef={params.get("ref")} />;
       case "claims":
         return <ClaimsDashboard />;
       case "claim-detail":
@@ -99,7 +99,7 @@ export default function App() {
       case "received":
         return <ClaimsDashboard received />;
       case "review":
-        return <ReviewClaim />;
+        return <ReviewClaim claimRef={params.get("ref")} />;
       case "admin":
         return <AdminDashboard />;
       case "admin-items":

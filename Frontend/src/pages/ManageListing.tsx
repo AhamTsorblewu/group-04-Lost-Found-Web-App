@@ -78,7 +78,7 @@ export function ManageListing({ itemId }: { itemId: string | null }) {
           <Loading />
         ) : (
           <ErrorState
-            error={new Error("This listing doesn't exist or isn't yours.")}
+            message={"This listing doesn't exist or isn't yours."}
             onRetry={() => go("posted")}
           />
         )}
@@ -87,7 +87,8 @@ export function ManageListing({ itemId }: { itemId: string | null }) {
   }
 
   const found = item.type === "found";
-  const open = item.status === "active" || item.status === "claimed";
+  // Once a claim is approved the item is committed to its owner: finish or dispute it instead
+  const open = item.status === "active";
   const editable = item.status !== "returned" && item.status !== "removed";
 
   return (
@@ -235,7 +236,11 @@ export function ManageListing({ itemId }: { itemId: string | null }) {
               <Icon name="close" />
               <span>
                 <b>Close listing</b>
-                <small>Remove it from FindIt UG</small>
+                <small>
+                  {item.status === "claimed"
+                    ? "Not available while a claim is approved"
+                    : "Remove it from FindIt UG"}
+                </small>
               </span>
               <Icon name="chevron" />
             </button>

@@ -199,6 +199,15 @@ const markReturned = async ({ claim, user, note }) => {
     throw httpError(409, "Only an approved claim can be marked as returned");
   }
 
+  // Only an item still being held can be handed back: a listing that was removed meanwhile
+  // must stay removed (not reappear as "returned")
+  const item = await Item.findOneAndUpdate(
+    { _id: claim.item, status: "claimed" },
+    { $set: { status: "returned" } },
+    { returnDocument: "after" }
+  );
+  if (!item) throw httpError(409, "This listing was removed, so it can't be marked as returned");
+
   const updated = await transition(
     claim._id,
     ["Approved"],
@@ -206,9 +215,11 @@ const markReturned = async ({ claim, user, note }) => {
     user.id,
     note || "Item handed back to its owner"
   );
-  if (!updated) throw conflict();
+  if (!updated) {
+    await Item.updateOne({ _id: claim.item, status: "returned" }, { $set: { status: "claimed" } });
+    throw conflict();
+  }
 
-  await Item.updateOne({ _id: claim.item }, { $set: { status: "returned" } });
   await notify(
     updated.claimant,
     "claim_returned",

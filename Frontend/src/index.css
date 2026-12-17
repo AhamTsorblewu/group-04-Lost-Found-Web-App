@@ -3284,3 +3284,51 @@ tbody tr.attention {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+.evidence + .evidence {
+  margin-top: 12px;
+}
+.evidence-doc {
+  width: 140px;
+  height: 100px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  background: #f0edf2;
+  color: var(--plum);
+}
+.contact-card dl {
+  margin: 14px 0;
+}
+.contact-card dl > div {
+  display: flex;
+  gap: 14px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+.contact-card dt {
+  width: 70px;
+  color: var(--slate);
+}
+.contact-card dd {
+  margin: 0;
+  font-weight: 700;
+}
+.contact-card dd a {
+  color: var(--plum);
+}
+.contact-card small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--slate);
+}
+.answer-match {
+  white-space: nowrap;
+  font-style: normal;
+}
+.claim-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}

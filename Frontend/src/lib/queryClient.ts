@@ -20,6 +20,12 @@ export const queryClient = new QueryClient({
   },
 });
 
+// Things other people can change (claims, notifications, your listings) are re-read whenever
+// a screen opens, so a decision made elsewhere shows up straight away
+for (const key of ["claims", "claim", "my-items", "notifications"]) {
+  queryClient.setQueryDefaults([key], { staleTime: 0 });
+}
+
 /** Call after anything that changes items or claims: they affect each other */
 export const invalidateActivity = () =>
   Promise.all(

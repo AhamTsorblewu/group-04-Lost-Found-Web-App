@@ -19,7 +19,9 @@ export const FormField = ({
     </span>
     {children}
     {error ? (
-      <small className="field-error">{error}</small>
+      <small className="field-error" role="alert">
+        {error}
+      </small>
     ) : (
       hint && <small>{hint}</small>
     )}

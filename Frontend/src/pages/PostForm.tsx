@@ -58,7 +58,7 @@ export function PostForm({
         <Loading />
       ) : (
         <ErrorState
-          error={new Error("This listing doesn't exist or isn't yours to edit.")}
+          message={"This listing doesn't exist or isn't yours to edit."}
           onRetry={() => go("posted")}
         />
       )}

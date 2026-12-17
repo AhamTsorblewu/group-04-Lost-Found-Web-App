@@ -13,6 +13,12 @@ const populateClaim = (query) =>
     .populate("dispute.openedBy", "name")
     .populate("dispute.resolvedBy", "name");
 
+// "local:proofs/abc.png" and "cloudinary:image:png:folder/id" both end up as "png"
+const fileFormat = (key) => {
+  const k = String(key);
+  return (k.startsWith("cloudinary:") ? k.split(":")[2] : k.split(".").pop() || "").toLowerCase();
+};
+
 const person = (u) => (u ? { _id: u._id, name: u.name, isVerified: u.isVerified } : null);
 const contact = (u) => (u ? { name: u.name, email: u.email, phone: u.phone } : null);
 const nameRef = (u) => (u ? { _id: u._id, name: u.name } : null);
@@ -34,7 +40,11 @@ const serializeClaim = (claim, user) => {
     finder: person(claim.finder),
     answer: claim.answer,
     details: claim.details,
-    proofFiles: claim.proofFiles.map((_, i) => ({ index: i, url: `/api/claims/${claim.ref}/proof/${i}` })),
+    proofFiles: claim.proofFiles.map((key, i) => ({
+      index: i,
+      url: `/api/claims/${claim.ref}/proof/${i}`,
+      format: fileFormat(key),
+    })),
     history: claim.history.map((h) => ({ status: h.status, at: h.at, by: nameRef(h.by), note: h.note })),
     createdAt: claim.createdAt,
     updatedAt: claim.updatedAt,

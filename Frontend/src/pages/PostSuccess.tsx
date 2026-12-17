@@ -17,7 +17,7 @@ export function PostSuccess({ itemId }: { itemId: string | null }) {
   return (
     <Page route="post-success">
       {!itemId || query.isError ? (
-        <ErrorState error={query.error ?? new Error("We couldn't find that listing.")} />
+        <ErrorState error={query.error} message={query.error ? undefined : "We couldn't find that listing."} />
       ) : !item ? (
         <Loading />
       ) : (

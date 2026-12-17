@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../api/client";
+import { getMyClaims } from "../api/claims";
 import { getItem, getRelated } from "../api/items";
 import { useAuth } from "../auth/AuthProvider";
 import { Icon } from "../components/Icon";
@@ -76,6 +77,12 @@ export function ItemDetail({ itemId }: { itemId: string | null }) {
     queryFn: () => getItem(itemId!),
     enabled: Boolean(itemId),
   });
+  // Whether the signed-in user already claimed this item
+  const myClaims = useQuery({
+    queryKey: ["claims", "mine"],
+    queryFn: () => getMyClaims(),
+    enabled: Boolean(user),
+  });
   const related = useQuery({
     queryKey: ["items", "related", itemId],
     queryFn: () => getRelated(itemId!),
@@ -100,6 +107,7 @@ export function ItemDetail({ itemId }: { itemId: string | null }) {
   }
 
   const item = query.data;
+  const myClaim = myClaims.data?.find((claim) => claim.item?._id === item._id);
   const poster = typeof item.postedBy === "string" ? null : item.postedBy;
   return (
     <Page route="item">
@@ -182,6 +190,13 @@ export function ItemDetail({ itemId }: { itemId: string | null }) {
               onClick={() => go("manage", { id: item._id })}
             >
               Manage your listing <Icon name="arrow" size={18} />
+            </button>
+          ) : myClaim ? (
+            <button
+              className="btn btn-secondary large full"
+              onClick={() => go("claim-detail", { ref: myClaim.ref })}
+            >
+              You claimed this item · View claim {myClaim.ref}
             </button>
           ) : (
             item.type === "found" &&

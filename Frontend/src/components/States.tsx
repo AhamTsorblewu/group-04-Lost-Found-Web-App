@@ -54,10 +54,13 @@ export function EmptyState({
 
 export function ErrorState({
   error,
+  message,
   onRetry,
   className = "",
 }: {
-  error: unknown;
+  error?: unknown;
+  /** wording for a known situation (e.g. "not found"), instead of a generic one */
+  message?: string;
   onRetry?: () => void;
   className?: string;
 }) {
@@ -67,7 +70,7 @@ export function ErrorState({
         className={className}
         icon="alert"
         title="Something went wrong"
-        text={errorMessage(error)}
+        text={message ?? errorMessage(error)}
         action={
           onRetry && (
             <button className="btn btn-secondary" onClick={onRetry}>
