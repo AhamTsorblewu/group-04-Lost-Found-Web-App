@@ -17,8 +17,21 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     staleTime: Infinity,
   });
 
-  if (query.isError) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
-  if (!query.data) return <Loading />;
+  // Nothing else can render yet, so these two screens stand alone, centred on the page
+  if (query.isError) {
+    return (
+      <div className="verify-wrap">
+        <ErrorState error={query.error} onRetry={() => query.refetch()} />
+      </div>
+    );
+  }
+  if (!query.data) {
+    return (
+      <div className="verify-wrap">
+        <Loading />
+      </div>
+    );
+  }
   return <ConfigContext.Provider value={query.data}>{children}</ConfigContext.Provider>;
 }
 
