@@ -70,6 +70,8 @@ Only where the integration needed it, each with a test:
 | CSRF check on cookie sessions (`middleware/csrf.js`) | See below. |
 | Rate limits reworked (`app.js`) | See below. |
 | `index.js` reports a failed `listen` | A busy port used to crash without a clear message. |
+| `CLIENT_URL` is trimmed of trailing slashes | `https://app.example/` never matched a browser's `Origin`, so CORS failed with no hint why. |
+| `config/checkEnv.js`, run at start-up in production only | A `JWT_SECRET` under 32 characters stops the server; warns about local storage without `UPLOAD_DIR` or `SERVER_URL`, `TRUST_PROXY=true` and a missing `CLIENT_URL`. |
 
 ### CSRF
 
@@ -143,5 +145,7 @@ explanation) or left out:
   the current API.
 - No email verification and no password reset.
 - "Close listing" is blocked while a claim on it is approved; hand it over (mark returned) first.
-- Not tested against a real MongoDB server or Cloudinary account (the test suites use an
-  in-memory database and local storage).
+- Cloudinary has never been run against a real account (the test suites use local storage). The
+  pre-deployment audit did run the app against a real MongoDB Atlas cluster; see
+  [PRE_DEPLOYMENT_AUDIT.md](PRE_DEPLOYMENT_AUDIT.md) for the results, the open risks and the exact
+  Cloudinary test to run.
