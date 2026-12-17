@@ -1,73 +1,231 @@
+import { useState, type FormEvent } from "react";
+import { ApiError, errorMessage, toFormData } from "../api/client";
+import { updateItem } from "../api/items";
 import { FormField } from "../components/FormField";
 import { FormSection } from "../components/FormSection";
 import { Icon } from "../components/Icon";
 import { Page } from "../components/Page";
+import { Banner, ErrorState, Loading } from "../components/States";
 import { UploadBox } from "../components/UploadBox";
+import { useMyItems } from "../hooks/useMyItems";
+import { toDateInput } from "../lib/format";
+import { getDraft, setDraft } from "../lib/postDraft";
 import { go } from "../lib/router";
-import { items } from "../mocks/data";
+import { invalidateActivity } from "../lib/queryClient";
+import { PHOTO_TYPES, MAX_PHOTOS } from "../lib/uploads";
+import { CATEGORIES, type Category, type Item, type ItemType } from "../types/api";
 
-export function PostForm({ edit = false }: { edit?: boolean }) {
+const WORDS = {
+  found: {
+    title: "Report a Found Item",
+    subtitle: "Help someone get their belongings back. Add a few details about what you found.",
+    date: "Date found",
+    location: "Location found",
+    placeholder: "Describe the item without revealing secret ownership details",
+  },
+  lost: {
+    title: "Report a Lost Item",
+    subtitle: "Tell the campus what you lost. A few clear details help others recognise it.",
+    date: "Date lost",
+    location: "Where you last saw it",
+    placeholder: "Describe the item: colour, brand, size and anything that sets it apart",
+  },
+} as const;
+
+const NOT_STORED = "Not available yet: the system doesn't store private notes.";
+
+export function PostForm({
+  edit = false,
+  itemId = null,
+  initialType = null,
+}: {
+  edit?: boolean;
+  itemId?: string | null;
+  initialType?: string | null;
+}) {
+  const mine = useMyItems();
+  // Keyed, so moving between "new" and "edit" never carries one form's values into the other
+  if (!edit) return <ListingForm key={`new-${initialType ?? ""}`} initialType={initialType} />;
+
+  const item = mine.data?.find((i) => i._id === itemId && i.status !== "removed");
+  return item ? (
+    <ListingForm key={item._id} edit item={item} initialType={null} />
+  ) : (
+    <Page route="edit" title="Edit Listing">
+      {mine.isError ? (
+        <ErrorState error={mine.error} onRetry={() => mine.refetch()} />
+      ) : mine.isPending ? (
+        <Loading />
+      ) : (
+        <ErrorState
+          error={new Error("This listing doesn't exist or isn't yours to edit.")}
+          onRetry={() => go("posted")}
+        />
+      )}
+    </Page>
+  );
+}
+
+function ListingForm({
+  edit = false,
+  item,
+  initialType,
+}: {
+  edit?: boolean;
+  item?: Item;
+  initialType: string | null;
+}) {
+  // Coming back from the preview keeps what was typed
+  const draft = edit ? null : getDraft();
+  const [type, setType] = useState<ItemType>(
+    item?.type ?? draft?.type ?? (initialType === "lost" ? "lost" : "found"),
+  );
+  const [values, setValues] = useState({
+    title: item?.title ?? draft?.title ?? "",
+    category: (item?.category ?? draft?.category ?? "") as Category | "",
+    date: item ? toDateInput(item.date) : (draft?.date ?? ""),
+    location: item?.location ?? draft?.location ?? "",
+    description: item?.description ?? draft?.description ?? "",
+    question: item?.verificationQuestion ?? draft?.question ?? "",
+    answer: draft?.answer ?? "",
+  });
+  const [kept, setKept] = useState<string[]>(item?.images ?? []);
+  const [files, setFiles] = useState<File[]>(draft?.files ?? []);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  const words = WORDS[type];
+  const found = type === "found";
+  const fieldErrors = error instanceof ApiError ? error.fields : {};
+  const set = (key: keyof typeof values) => (e: { target: { value: string } }) =>
+    setValues({ ...values, [key]: e.target.value });
+  // The server rejects dates in the future, by UTC calendar day
+  const today = new Date().toISOString().slice(0, 10);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!edit) {
+      setDraft({ ...values, type, files });
+      go("preview");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const body = toFormData(
+        {
+          title: values.title,
+          category: values.category,
+          date: values.date,
+          location: values.location,
+          description: values.description,
+          // Only found items have these. A blank answer leaves the stored one untouched:
+          // the current answer is never sent to the browser, so there is nothing to prefill.
+          ...(found
+            ? {
+                verificationQuestion: values.question,
+                verificationAnswer: values.answer.trim() ? values.answer : undefined,
+              }
+            : {}),
+          images: JSON.stringify(kept),
+        },
+        { photos: files },
+      );
+      await updateItem(item!._id, body);
+      await invalidateActivity();
+      go("manage", { id: item!._id });
+    } catch (failure) {
+      setError(failure);
+      setBusy(false);
+    }
+  };
+
   return (
     <Page
       route={edit ? "edit" : "post"}
-      title={edit ? "Edit Listing" : "Report a Found Item"}
+      title={edit ? "Edit Listing" : words.title}
       subtitle={
         edit
           ? "Update the public listing and secure verification settings."
-          : "Help someone get their belongings back. Add a few details about what you found."
+          : words.subtitle
       }
     >
       <div className="form-layout">
-        <form
-          className="form-card"
-          onSubmit={(e) => {
-            e.preventDefault();
-            go(edit ? "manage" : "preview");
-          }}
-        >
+        <form className="form-card" onSubmit={submit}>
+          {!edit && (
+            <div className="tabs form-tabs" role="tablist" aria-label="What are you reporting?">
+              {(["found", "lost"] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  role="tab"
+                  aria-selected={type === t}
+                  className={type === t ? "active" : ""}
+                  onClick={() => setType(t)}
+                >
+                  {t === "found" ? "I found something" : "I lost something"}
+                </button>
+              ))}
+            </div>
+          )}
+          {error !== null && !Object.keys(fieldErrors).length && (
+            <Banner tone="error">{errorMessage(error)}</Banner>
+          )}
           <FormSection
             n="1"
             title="Item information"
             text="Add enough public detail to make the item discoverable, without giving ownership clues away."
           >
             <div className="two-fields">
-              <FormField label="Item name" required>
+              <FormField label="Item name" required error={fieldErrors.title}>
                 <input
-                  defaultValue={edit ? "Black HP Pavilion laptop" : ""}
+                  required
+                  maxLength={120}
+                  value={values.title}
+                  onChange={set("title")}
                   placeholder="e.g. Black HP laptop"
                 />
               </FormField>
-              <FormField label="Category" required>
-                <select defaultValue={edit ? "Electronics" : ""}>
+              <FormField label="Category" required error={fieldErrors.category}>
+                <select required value={values.category} onChange={set("category")}>
                   <option value="" disabled>
                     Select category
                   </option>
-                  <option>Electronics</option>
-                  <option>Accessories</option>
-                  <option>Bags</option>
+                  {CATEGORIES.map((c) => (
+                    <option key={c}>{c}</option>
+                  ))}
                 </select>
               </FormField>
-              <FormField label="Date found" required>
-                <input type="date" defaultValue={edit ? "2025-06-18" : ""} />
-              </FormField>
-              <FormField label="Location found" required>
+              <FormField label={words.date} required error={fieldErrors.date}>
                 <input
-                  defaultValue={edit ? "Balme Library, 2nd Floor" : ""}
+                  type="date"
+                  required
+                  max={today}
+                  value={values.date}
+                  onChange={set("date")}
+                />
+              </FormField>
+              <FormField label={words.location} required error={fieldErrors.location}>
+                <input
+                  required
+                  maxLength={200}
+                  value={values.location}
+                  onChange={set("location")}
                   placeholder="Building or campus area"
                 />
               </FormField>
             </div>
-            <FormField label="Public description" required>
+            <FormField label="Public description" required error={fieldErrors.description}>
               <textarea
-                defaultValue={edit ? "Black 15-inch HP laptop in a slim protective sleeve." : ""}
-                placeholder="Describe the item without revealing secret ownership details"
+                required
+                maxLength={2000}
+                value={values.description}
+                onChange={set("description")}
+                placeholder={words.placeholder}
               />
             </FormField>
-            <FormField label="Distinguishing details (private)">
-              <textarea
-                className="short"
-                placeholder="Private notes that may help you review a claim"
-              />
+            <FormField label="Distinguishing details (private)" hint={NOT_STORED}>
+              <textarea className="short" disabled placeholder="Private notes that may help you review a claim" />
             </FormField>
           </FormSection>
           <FormSection
@@ -75,67 +233,102 @@ export function PostForm({ edit = false }: { edit?: boolean }) {
             title="Item photos"
             text="Add up to five clear photos. Avoid displaying personal information."
           >
-            <UploadBox label={edit ? "Replace or add images" : "Add item photos"} />
-            {edit && (
-              <div className="existing-image">
-                <img src={items[0].image} />
-                <span>Current cover photo</span>
-                <button>
+            <UploadBox
+              label={edit ? "Add more images" : "Add item photos"}
+              files={files}
+              onChange={setFiles}
+              types={PHOTO_TYPES}
+              typesLabel="JPG, PNG or WebP"
+              max={MAX_PHOTOS - kept.length}
+            />
+            {kept.map((src, i) => (
+              <div className="existing-image" key={src}>
+                <img src={src} alt="" />
+                <span>{i === 0 ? "Current cover photo" : `Current photo ${i + 1}`}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove current photo ${i + 1}`}
+                  onClick={() => setKept(kept.filter((u) => u !== src))}
+                >
                   <Icon name="close" size={16} />
                 </button>
               </div>
-            )}
+            ))}
           </FormSection>
+          {found && (
+            <FormSection
+              n="3"
+              title="Claim verification setup"
+              text="Create a question only the true owner should be able to answer. The answer stays private."
+            >
+              <div className="secure-section">
+                <FormField
+                  label="Secret question"
+                  required
+                  error={fieldErrors.verificationQuestion}
+                >
+                  <input
+                    required
+                    maxLength={300}
+                    value={values.question}
+                    onChange={set("question")}
+                    placeholder="e.g. What is engraved on the back?"
+                  />
+                </FormField>
+                <FormField
+                  label="Expected answer"
+                  required={!edit}
+                  error={fieldErrors.verificationAnswer}
+                  hint={
+                    edit
+                      ? "Leave blank to keep the current answer. It is never shown, so type a new one only to change it."
+                      : "Encrypted and never shown on the public listing."
+                  }
+                >
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    required={!edit}
+                    maxLength={100}
+                    value={values.answer}
+                    onChange={set("answer")}
+                    placeholder={edit ? "Unchanged" : "Enter the expected answer"}
+                  />
+                </FormField>
+              </div>
+            </FormSection>
+          )}
           <FormSection
-            n="3"
-            title="Claim verification setup"
-            text="Create a question only the true owner should be able to answer. The answer stays private."
-          >
-            <div className="secure-section">
-              <FormField label="Secret question" required>
-                <input
-                  defaultValue={edit ? "What sticker is placed beside the laptop’s trackpad?" : ""}
-                  placeholder="e.g. What is engraved on the back?"
-                />
-              </FormField>
-              <FormField
-                label="Expected answer"
-                required
-                hint="Encrypted and never shown on the public listing."
-              >
-                <input
-                  type="password"
-                  defaultValue={edit ? "verifiedanswer" : ""}
-                  placeholder="Enter the expected answer"
-                />
-              </FormField>
-            </div>
-          </FormSection>
-          <FormSection
-            n="4"
+            n={found ? "4" : "3"}
             title="Additional information"
             text="Add an optional internal note for your own reference."
           >
-            <FormField label="Private notes (optional)">
-              <textarea className="short" />
+            <FormField label="Private notes (optional)" hint={NOT_STORED}>
+              <textarea className="short" disabled />
             </FormField>
           </FormSection>
           <div className="form-actions spread">
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => go(edit ? "manage" : "home")}
+              onClick={() => (edit ? go("manage", { id: item!._id }) : go("home"))}
             >
               Cancel
             </button>
             <div>
               {!edit && (
-                <button type="button" className="btn btn-secondary">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled
+                  title="Drafts aren't saved yet"
+                >
                   Save Draft
                 </button>
               )}
-              <button className="btn btn-primary">
-                {edit ? "Save Changes" : "Preview Listing"} <Icon name="arrow" size={16} />
+              <button className="btn btn-primary" disabled={busy}>
+                {edit ? (busy ? "Saving…" : "Save Changes") : "Preview Listing"}{" "}
+                <Icon name="arrow" size={16} />
               </button>
             </div>
           </div>

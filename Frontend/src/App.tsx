@@ -10,6 +10,7 @@ import { Login } from "./pages/Login";
 import { ManageListing } from "./pages/ManageListing";
 import { Notifications } from "./pages/Notifications";
 import { PostForm } from "./pages/PostForm";
+import { PostSuccess } from "./pages/PostSuccess";
 import { PostedItems } from "./pages/PostedItems";
 import { Preview } from "./pages/Preview";
 import { Profile } from "./pages/Profile";
@@ -84,17 +85,17 @@ export default function App() {
       case "verify":
         return <Verification />;
       case "post":
-        return <PostForm />;
+        return <PostForm initialType={params.get("type")} />;
       case "preview":
         return <Preview />;
       case "post-success":
-        return <SuccessScreen type="post" />;
+        return <PostSuccess itemId={params.get("id")} />;
       case "posted":
         return <PostedItems />;
       case "manage":
-        return <ManageListing />;
+        return <ManageListing itemId={params.get("id")} />;
       case "edit":
-        return <PostForm edit />;
+        return <PostForm edit itemId={params.get("id")} />;
       case "received":
         return <ClaimsDashboard received />;
       case "review":

@@ -4,8 +4,8 @@ import { StatusBadge } from "../components/StatusBadge";
 import { go } from "../lib/router";
 import { items } from "../mocks/data";
 
-export function SuccessScreen({ type = "claim" }: { type?: "claim" | "post" }) {
-  const isClaim = type === "claim";
+export function SuccessScreen() {
+  const isClaim = true;
   return (
     <Page route={isClaim ? "claim-success" : "post-success"}>
       <div className="success-wrap">
