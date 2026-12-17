@@ -1764,7 +1764,7 @@ function Notifications() {
         </div>
         <div className="notification-list">
           {notes.map((n, i) => (
-            <article className={n[4] ? "unread" : ""} key={n[1]}>
+            <article className={n[4] ? "unread" : ""} key={n[1] as string}>
               <span className={`note-icon note-${i}`}>
                 <Icon name={n[0] as string} />
               </span>

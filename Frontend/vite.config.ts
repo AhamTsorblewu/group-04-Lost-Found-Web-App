@@ -1,4 +1,4 @@
-import { defineConfig, type HtmlTagDescriptor, type Plugin } from "vite";
+import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import fs from "node:fs";
@@ -10,6 +10,14 @@ import siteConfiguration from "./.figma/make/site.json";
 export default defineConfig(({ mode }) => {
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === "development";
+
+  // The app calls the API on its own origin (/api), so the auth cookie stays first-party.
+  // In development and preview Vite forwards those calls to the Express server.
+  const backend = loadEnv(mode, __dirname, "").BACKEND_URL || "http://localhost:3000";
+  const proxy = {
+    "/api": { target: backend, xfwd: true },
+    "/uploads": { target: backend, xfwd: true },
+  };
 
   return {
     base: process.env.FIGMA_PUBLIC_URL ? `${process.env.FIGMA_PUBLIC_URL}/` : "/",
@@ -35,6 +43,7 @@ export default defineConfig(({ mode }) => {
       host: process.env.FIGMA_DEV_SERVER_HOST || "0.0.0.0",
       port: parseInt(process.env.PORT || "8443"),
       strictPort: true,
+      proxy,
       // Tool files are separate from application source and must not trigger preview updates.
       watch: {
         ignored: ["**/.figma/**"],
@@ -43,6 +52,7 @@ export default defineConfig(({ mode }) => {
     preview: {
       host: process.env.FIGMA_DEV_SERVER_HOST || "0.0.0.0",
       port: parseInt(process.env.PORT || "8443"),
+      proxy,
     },
   };
 });
