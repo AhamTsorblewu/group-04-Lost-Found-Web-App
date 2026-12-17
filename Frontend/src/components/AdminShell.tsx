@@ -6,6 +6,7 @@ import { useAuth } from "../auth/AuthProvider";
 import { useUnreadCount } from "../hooks/useUnreadCount";
 import { initials } from "../lib/format";
 import { go } from "../lib/router";
+import { BADGE_REFRESH_MS } from "../lib/timing";
 import type { Route } from "../types/ui";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
@@ -49,7 +50,7 @@ export function AdminShell({
   const health = useQuery({
     queryKey: ["admin", "health"],
     queryFn: getHealth,
-    refetchInterval: 60_000,
+    refetchInterval: BADGE_REFRESH_MS,
     retry: false,
   });
   const badges: Partial<Record<Route, number>> = {

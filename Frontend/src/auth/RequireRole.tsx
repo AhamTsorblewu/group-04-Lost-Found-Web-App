@@ -1,6 +1,7 @@
 import { useEffect, type ReactNode } from "react";
 import { Page } from "../components/Page";
 import { EmptyState, ErrorState, Loading } from "../components/States";
+import { ROLES } from "../lib/roles";
 import { go } from "../lib/router";
 import type { Role } from "../types/api";
 import type { Route } from "../types/ui";
@@ -27,7 +28,7 @@ export function RequireRole({
     window.location.replace(`#login?${new URLSearchParams({ next: current })}`);
   }, [signedOut, route]);
 
-  if (user && (role === "user" || user.role === role)) return <>{children}</>;
+  if (user && (role === ROLES.user || user.role === role)) return <>{children}</>;
 
   return (
     <Page route={route}>

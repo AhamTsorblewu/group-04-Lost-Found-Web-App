@@ -5,6 +5,7 @@ import { errorMessage } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 import { useUnreadCount } from "../hooks/useUnreadCount";
 import { initials } from "../lib/format";
+import { isAdmin } from "../lib/roles";
 import { go } from "../lib/router";
 import type { Route } from "../types/ui";
 
@@ -75,7 +76,7 @@ export function Header({ route }: { route: Route }) {
                       <span>
                         <b>{user.name}</b>
                         <small>
-                          {user.role === "admin"
+                          {isAdmin(user)
                             ? "Administrator"
                             : user.isVerified
                               ? "Verified student"
@@ -89,7 +90,7 @@ export function Header({ route }: { route: Route }) {
                     <button onClick={() => go("verify")}>
                       <Icon name="shield" size={17} /> Student verification
                     </button>
-                    {user.role === "admin" && (
+                    {isAdmin(user) && (
                       <button onClick={() => go("admin")}>
                         <Icon name="grid" size={17} /> Admin
                       </button>

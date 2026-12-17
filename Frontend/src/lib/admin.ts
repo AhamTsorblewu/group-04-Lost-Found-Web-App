@@ -1,4 +1,5 @@
 import type { AdminStats } from "../types/api";
+import { DATE_LOCALE } from "./format.ts";
 
 const ACTIONS: Record<string, string> = {
   "claim.submitted": "Claim submitted",
@@ -47,4 +48,4 @@ export function chartScale(daily: AdminStats["daily"]) {
 }
 
 export const weekday = (isoDate: string) =>
-  new Date(`${isoDate}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", timeZone: "UTC" });
+  new Date(`${isoDate}T00:00:00Z`).toLocaleDateString(DATE_LOCALE, { weekday: "short", timeZone: "UTC" });

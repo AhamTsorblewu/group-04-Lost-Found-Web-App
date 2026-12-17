@@ -21,7 +21,17 @@ export const coverImage = (item?: { images?: string[] } | null) => {
   return first ? photoUrl(first) : NO_PHOTO;
 };
 
-const DAY = 24 * 60 * 60 * 1000;
+export const DAY_MS = 24 * 60 * 60 * 1000;
+
+// How dates, times and numbers are written. Dates are day-month-year, as in Ghana, and times are
+// 12-hour; both are shown in the viewer's own time zone, except a date picked in a form (which is
+// a calendar day, kept as UTC midnight, so it is shown in UTC as that same day).
+export const DATE_LOCALE = "en-GB";
+const TIME_LOCALE = "en-US";
+const NUMBER_LOCALE = "en-US";
+
+/** 1,234 */
+export const formatNumber = (value: number) => value.toLocaleString(NUMBER_LOCALE);
 
 /** "Today, 10:24 AM", "Yesterday, 3:00 PM" or "18 Jun 2025" */
 export function formatDate(iso?: string) {
@@ -31,21 +41,22 @@ export function formatDate(iso?: string) {
   const dateOnly =
     date.getUTCHours() === 0 && date.getUTCMinutes() === 0 && date.getUTCSeconds() === 0;
   const timeZone = dateOnly ? "UTC" : undefined;
+  // "en-CA" is only used to get a YYYY-MM-DD key for comparing calendar days
   const day = (value: Date) => value.toLocaleDateString("en-CA", { timeZone });
 
   const relative =
     day(date) === day(new Date())
       ? "Today"
-      : day(date) === day(new Date(Date.now() - DAY))
+      : day(date) === day(new Date(Date.now() - DAY_MS))
         ? "Yesterday"
         : null;
 
   if (relative) {
     return dateOnly
       ? relative
-      : `${relative}, ${date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`;
+      : `${relative}, ${date.toLocaleTimeString(TIME_LOCALE, { hour: "numeric", minute: "2-digit" })}`;
   }
-  return date.toLocaleDateString("en-GB", {
+  return date.toLocaleDateString(DATE_LOCALE, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -57,8 +68,8 @@ export function formatDate(iso?: string) {
 export function formatDateTime(iso?: string) {
   if (!iso) return "—";
   const date = new Date(iso);
-  const day = date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-  const time = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const day = date.toLocaleDateString(DATE_LOCALE, { day: "numeric", month: "short", year: "numeric" });
+  const time = date.toLocaleTimeString(TIME_LOCALE, { hour: "numeric", minute: "2-digit" });
   return `${day}, ${time}`;
 }
 
@@ -68,9 +79,9 @@ export function timeAgo(iso?: string) {
   const plural = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"} ago`;
   if (elapsed < 60_000) return "Just now";
   if (elapsed < 60 * 60_000) return plural(Math.floor(elapsed / 60_000), "minute");
-  if (elapsed < DAY) return plural(Math.floor(elapsed / (60 * 60_000)), "hour");
-  if (elapsed < 2 * DAY) return "Yesterday";
-  if (elapsed < 7 * DAY) return plural(Math.floor(elapsed / DAY), "day");
+  if (elapsed < DAY_MS) return plural(Math.floor(elapsed / (60 * 60_000)), "hour");
+  if (elapsed < 2 * DAY_MS) return "Yesterday";
+  if (elapsed < 7 * DAY_MS) return plural(Math.floor(elapsed / DAY_MS), "day");
   return formatDate(iso);
 }
 
@@ -93,7 +104,7 @@ export const shortName = (name?: string) => {
 };
 
 export const plural = (count: number, word: string) =>
-  `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
+  `${formatNumber(count)} ${word}${count === 1 ? "" : "s"}`;
 
 export const isOwnItem = (item: Pick<Item, "postedBy">, user: { _id: string } | null) =>
   Boolean(user) &&

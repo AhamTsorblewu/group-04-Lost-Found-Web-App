@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import * as api from "../api/auth";
 import { ApiError, onSessionEnd } from "../api/client";
+import { SESSION_FRESH_MS } from "../lib/timing";
 import type { User } from "../types/api";
 
 // The session lives in an httpOnly cookie that scripts can't read, so "who is signed in"
@@ -31,7 +32,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const me = useQuery({
     queryKey: ME_KEY,
     queryFn: api.getMe,
-    staleTime: 60_000,
+    staleTime: SESSION_FRESH_MS,
     // Picks up verification, role changes and suspension when the tab is returned to
     refetchOnWindowFocus: true,
   });

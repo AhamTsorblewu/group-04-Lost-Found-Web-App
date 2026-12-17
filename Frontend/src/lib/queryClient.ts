@@ -1,5 +1,6 @@
 import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
+import { DATA_FRESH_MS } from "./timing";
 import { sendToVerification } from "./verification";
 
 export const queryClient = new QueryClient({
@@ -9,7 +10,7 @@ export const queryClient = new QueryClient({
   }),
   defaultOptions: {
     queries: {
-      staleTime: 30_000,
+      staleTime: DATA_FRESH_MS,
       // The API limits requests per IP, so don't refetch eagerly or retry client errors
       refetchOnWindowFocus: false,
       retry: (failures, error) =>
