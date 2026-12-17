@@ -13,6 +13,8 @@ const { settings } = require("./config/settings");
 const publicConfig = require("./config/publicConfig");
 
 const MINUTE = 60 * 1000;
+// The window the sign-in and API limits count over; the "try again in" message says the same
+const LIMIT_WINDOW_MINUTES = 15;
 
 const limiter = (max, windowMs, message, options = {}) =>
   rateLimit({
@@ -36,7 +38,7 @@ const createApp = () => {
 
   // A generous limit for the API as a whole (one page load makes several requests, and a
   // campus can share one IP). The sign-in and sign-up limits are stricter and further down.
-  app.use("/api", limiter(rateLimits.api, 15 * MINUTE, "Too many requests, please slow down"));
+  app.use("/api", limiter(rateLimits.api, LIMIT_WINDOW_MINUTES * MINUTE, "Too many requests, please slow down"));
 
   // Request size limits. File uploads have their own limits in middleware/upload.js.
   app.use(express.json({ limit: "100kb" }));
@@ -68,15 +70,15 @@ const createApp = () => {
   // One limit per account and address, so one student can't be locked out from everywhere, and
   // a wider one per address, so a single machine can't try many accounts.
   const attempts = rateLimits.failedLogins;
-  const loginMessage = "Too many login attempts. Try again in 15 minutes";
+  const loginMessage = `Too many login attempts. Try again in ${LIMIT_WINDOW_MINUTES} minutes`;
   const email = (req) => String(req.body?.email ?? "").trim().toLowerCase().slice(0, 254);
   app.use(
     "/api/auth/login",
-    limiter(attempts, 15 * MINUTE, loginMessage, {
+    limiter(attempts, LIMIT_WINDOW_MINUTES * MINUTE, loginMessage, {
       skipSuccessfulRequests: true,
       keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${email(req)}`,
     }),
-    limiter(attempts * 5, 15 * MINUTE, loginMessage, {
+    limiter(attempts * 5, LIMIT_WINDOW_MINUTES * MINUTE, loginMessage, {
       skipSuccessfulRequests: true,
       keyGenerator: (req) => ipKeyGenerator(req.ip),
     })
