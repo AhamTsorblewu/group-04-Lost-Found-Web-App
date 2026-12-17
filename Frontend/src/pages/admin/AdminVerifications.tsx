@@ -7,6 +7,7 @@ import {
 } from "../../api/admin";
 import { errorMessage } from "../../api/client";
 import { AdminShell } from "../../components/AdminShell";
+import { useConfig } from "../../config/AppConfig";
 import { FormField } from "../../components/FormField";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
@@ -22,6 +23,7 @@ const TABS: [VerificationStatus, string][] = [
 ];
 
 export function AdminVerifications() {
+  const { limits } = useConfig();
   const [tab, setTab] = useState<VerificationStatus>("pending");
   const [target, setTarget] = useState<{ user: User; decision: "approve" | "reject" } | null>(null);
   const [note, setNote] = useState("");
@@ -174,7 +176,7 @@ export function AdminVerifications() {
               : "The student is marked as verified and told straight away."}
           </p>
           <FormField label={rejecting ? "Reason (shared with the student)" : "Note (optional)"} required={rejecting}>
-            <textarea className="short" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea className="short" maxLength={limits.shortNote} value={note} onChange={(e) => setNote(e.target.value)} />
           </FormField>
           {review.isError && <Banner tone="error">{errorMessage(review.error)}</Banner>}
           <div className="modal-actions">

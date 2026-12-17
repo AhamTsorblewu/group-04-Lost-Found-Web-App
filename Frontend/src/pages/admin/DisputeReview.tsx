@@ -4,6 +4,7 @@ import { listAdminClaims, resolveDispute } from "../../api/admin";
 import { ApiError } from "../../api/client";
 import { getClaim } from "../../api/claims";
 import { AdminShell } from "../../components/AdminShell";
+import { useConfig } from "../../config/AppConfig";
 import { FormField } from "../../components/FormField";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
@@ -33,9 +34,10 @@ export function DisputeReview({ claimRef }: { claimRef: string | null }) {
 
 /** Every open dispute, oldest first */
 function Queue() {
+  const { pagination } = useConfig();
   const query = useQuery({
     queryKey: ["admin", "claims", "disputes"],
-    queryFn: () => listAdminClaims({ status: "Disputed", limit: 100 }),
+    queryFn: () => listAdminClaims({ status: "Disputed", limit: pagination.adminMax }),
   });
   if (query.isError) return <ErrorState error={query.error} onRetry={() => query.refetch()} />;
   if (!query.data) return <Loading />;
@@ -90,6 +92,7 @@ function Queue() {
 }
 
 function Case({ claimRef }: { claimRef: string }) {
+  const { limits } = useConfig();
   const query = useQuery({
     queryKey: ["claim", claimRef],
     queryFn: () => getClaim(claimRef),
@@ -127,7 +130,7 @@ function Case({ claimRef }: { claimRef: string }) {
   const open = claim.status === "Disputed";
   const previous = dispute?.previousStatus;
   const lastDecision = [...claim.history].reverse().find((entry) => entry.status === previous);
-  const noteError = note.trim().length < 5;
+  const noteError = note.trim().length < limits.resolutionNoteMin;
   const fieldErrors = resolve.error instanceof ApiError ? resolve.error.fields : {};
 
   const options: [Outcome, string][] = [
@@ -315,7 +318,7 @@ function Case({ claimRef }: { claimRef: string }) {
                 >
                   <textarea
                     placeholder="Document the evidence considered and the basis for your decision"
-                    maxLength={1000}
+                    maxLength={limits.note}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                   />

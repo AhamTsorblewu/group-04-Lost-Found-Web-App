@@ -7,28 +7,16 @@ import { Page } from "../components/Page";
 import { Pagination } from "../components/Pagination";
 import { SearchBar } from "../components/SearchBar";
 import { ErrorState, SkeletonCards } from "../components/States";
-import { plural } from "../lib/format";
+import { useConfig } from "../config/AppConfig";
+import { DAY_MS, plural } from "../lib/format";
+import { SEARCH_DEBOUNCE_MS } from "../lib/timing";
 import { getHashState } from "../lib/router";
-import { CATEGORIES, type Category, type ItemType } from "../types/api";
+import type { Category, ItemType } from "../types/api";
 
 const TABS: [string, ItemType | undefined][] = [
   ["All Items", undefined],
   ["Lost Items", "lost"],
   ["Found Items", "found"],
-];
-
-// Suggestions only: the field accepts any location
-const LOCATIONS = [
-  "Balme Library",
-  "JQB",
-  "Night Market",
-  "Commonwealth Hall",
-  "Legon Hall",
-  "Akuafo Hall",
-  "Mensah Sarbah Hall",
-  "Volta Hall",
-  "Great Hall",
-  "Central Cafeteria",
 ];
 
 const DATE_RANGES: [string, string][] = [
@@ -59,16 +47,16 @@ const DEFAULTS: Filters = {
 };
 
 /** Reads filters from the address, ignoring values that aren't valid */
-function fromHash(): Filters {
+function fromHash(categories: string[], searchMax: number): Filters {
   const p = getHashState().params;
   const tab = p.get("type") ?? "";
   const category = p.get("category") ?? "";
   const days = p.get("days") ?? "";
   return {
     tab: TABS.some(([label]) => label === tab) ? tab : DEFAULTS.tab,
-    category: (CATEGORIES as readonly string[]).includes(category) ? category : "",
-    query: (p.get("query") ?? "").slice(0, 100),
-    location: (p.get("location") ?? "").slice(0, 100),
+    category: categories.includes(category) ? category : "",
+    query: (p.get("query") ?? "").slice(0, searchMax),
+    location: (p.get("location") ?? "").slice(0, searchMax),
     days: DATE_RANGES.some(([value]) => value === days) ? days : "",
     sort: p.get("sort") === "Oldest first" ? "Oldest first" : DEFAULTS.sort,
     page: Math.max(1, Math.floor(Number(p.get("page"))) || 1),
@@ -94,7 +82,8 @@ const useCount = (type?: ItemType) =>
   }).data;
 
 export function Browse() {
-  const [filters, setFilters] = useState(fromHash);
+  const { categories, campusLocations, limits } = useConfig();
+  const [filters, setFilters] = useState(() => fromHash(categories, limits.search));
   // what's typed, applied to the results after a short pause
   const [search, setSearch] = useState(filters.query);
   const [place, setPlace] = useState(filters.location);
@@ -112,7 +101,7 @@ export function Browse() {
     if (search.trim() === filters.query && place.trim() === filters.location) return;
     const timer = setTimeout(
       () => update({ query: search.trim(), location: place.trim() }),
-      400,
+      SEARCH_DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
   }, [search, place, filters.query, filters.location]);
@@ -123,11 +112,10 @@ export function Browse() {
     q: filters.query || undefined,
     location: filters.location || undefined,
     from: filters.days
-      ? new Date(Date.now() - Number(filters.days) * 86_400_000).toISOString().slice(0, 10)
+      ? new Date(Date.now() - Number(filters.days) * DAY_MS).toISOString().slice(0, 10)
       : undefined,
     sort: filters.sort === "Oldest first" ? "oldest" : "newest",
     page: filters.page,
-    limit: 12,
   };
   const results = useQuery({
     queryKey: ["items", request],
@@ -190,7 +178,7 @@ export function Browse() {
             Category
             <select value={category} onChange={(e) => update({ category: e.target.value })}>
               <option value="">All categories</option>
-              {CATEGORIES.map((value) => (
+              {categories.map((value) => (
                 <option key={value}>{value}</option>
               ))}
             </select>
@@ -200,13 +188,13 @@ export function Browse() {
             <input
               list="campus-locations"
               value={place}
-              maxLength={100}
+              maxLength={limits.search}
               placeholder="All locations"
               onChange={(e) => setPlace(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && applyText()}
             />
             <datalist id="campus-locations">
-              {LOCATIONS.map((value) => (
+              {campusLocations.map((value) => (
                 <option key={value} value={value} />
               ))}
             </datalist>

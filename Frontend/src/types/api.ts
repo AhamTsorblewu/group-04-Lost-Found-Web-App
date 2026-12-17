@@ -1,18 +1,12 @@
 // Response shapes of the backend. Keep in step with Backend/models, utils/claimView.js
 // and the controllers: nothing here is invented on the client.
 
-export const CATEGORIES = [
-  "Electronics",
-  "ID Cards",
-  "Bags",
-  "Clothing",
-  "Books",
-  "Keys",
-  "Accessories",
-  "Other",
-] as const;
+// The lists of categories and statuses come from the backend (GET /api/config, see
+// config/AppConfig.tsx). The unions below only let the compiler check the code that branches
+// on a status; the statuses themselves are the backend's.
 
-export type Category = (typeof CATEGORIES)[number];
+/** One of AppConfig.categories */
+export type Category = string;
 export type ItemType = "found" | "lost";
 export type ItemStatus = "active" | "claimed" | "returned" | "removed";
 export type ClaimStatus =
@@ -22,14 +16,6 @@ export type ClaimStatus =
   | "Rejected"
   | "Disputed"
   | "Returned";
-export const CLAIM_STATUSES: ClaimStatus[] = [
-  "Pending",
-  "Under Review",
-  "Approved",
-  "Rejected",
-  "Disputed",
-  "Returned",
-];
 export type VerificationStatus = "none" | "pending" | "approved" | "rejected";
 export type UserStatus = "active" | "suspended";
 export type Role = "user" | "admin";
@@ -161,6 +147,50 @@ export type AuditEntry = {
 
 export type Paged = { total: number; page: number; pages: number };
 
+type FileKind = { types: string[]; label: string };
+
+/** GET /api/config: see Backend/config/publicConfig.js */
+export type AppConfig = {
+  categories: Category[];
+  itemTypes: ItemType[];
+  itemStatuses: ItemStatus[];
+  claimStatuses: ClaimStatus[];
+  claimRules: { open: ClaimStatus[]; disputable: ClaimStatus[] };
+  limits: {
+    name: number;
+    studentId: number;
+    programme: number;
+    phone: number;
+    passwordMin: number;
+    passwordMax: number;
+    itemTitle: number;
+    itemDescription: number;
+    itemLocation: number;
+    verificationQuestion: number;
+    verificationAnswer: number;
+    claimAnswer: number;
+    claimDetails: number;
+    disputeReasonMin: number;
+    resolutionNoteMin: number;
+    note: number;
+    shortNote: number;
+    search: number;
+    /** an HTML `pattern` for phone numbers */
+    phonePattern: string;
+  };
+  uploads: {
+    maxFileBytes: number;
+    maxPhotos: number;
+    maxProofFiles: number;
+    maxVerificationFiles: number;
+    photo: FileKind;
+    proof: FileKind;
+  };
+  pagination: { adminMax: number };
+  account: { allowedEmailDomain: string | null; requireVerification: boolean };
+  campusLocations: string[];
+};
+
 export type PublicStats = {
   totalItems: number;
   lostItems: number;
@@ -181,5 +211,7 @@ export type AdminStats = {
   items: { byStatus: Record<ItemStatus, number>; byType: Record<ItemType, number> };
   claims: { byStatus: Record<ClaimStatus, number>; openDisputes: number };
   last7Days: { newItems: number; newClaims: number; itemsReturned: number };
+  /** how many days "last7Days" and `daily` cover */
+  windowDays: number;
   daily: { date: string; posted: number; returned: number }[];
 };

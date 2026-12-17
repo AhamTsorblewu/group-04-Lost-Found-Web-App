@@ -7,6 +7,8 @@ import { ItemCard } from "../components/ItemCard";
 import { Page } from "../components/Page";
 import { SearchBar } from "../components/SearchBar";
 import { EmptyState, ErrorState, SkeletonCards } from "../components/States";
+import { useConfig } from "../config/AppConfig";
+import { categoryIcon } from "../lib/categories";
 import { plural } from "../lib/format";
 import { go } from "../lib/router";
 
@@ -21,16 +23,7 @@ export function Home() {
     queryKey: ["items", { type: "lost", limit: 4 }],
     queryFn: () => listItems({ type: "lost", limit: 4 }),
   });
-  const categories = [
-    ["Electronics", "file"],
-    ["ID Cards", "user"],
-    ["Bags", "grid"],
-    ["Clothing", "file"],
-    ["Books", "file"],
-    ["Keys", "lock"],
-    ["Accessories", "eye"],
-    ["Other", "more"],
-  ];
+  const { categories } = useConfig();
   return (
     <Page route="home">
       <section className="hero">
@@ -85,10 +78,10 @@ export function Home() {
           </div>
         </div>
         <div className="categories">
-          {categories.map(([c, i]) => (
+          {categories.map((c) => (
             <button key={c} onClick={() => go("browse", { category: c })}>
               <span>
-                <Icon name={i} />
+                <Icon name={categoryIcon(c)} />
               </span>
               {c}
               <Icon name="chevron" size={16} />

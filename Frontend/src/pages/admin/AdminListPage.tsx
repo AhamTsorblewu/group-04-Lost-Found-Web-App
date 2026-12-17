@@ -4,6 +4,7 @@ import { useState } from "react";
 import { adminRemoveItem, getAdminStats, listAdminClaims, listAdminItems } from "../../api/admin";
 import { errorMessage } from "../../api/client";
 import { AdminShell } from "../../components/AdminShell";
+import { useConfig } from "../../config/AppConfig";
 import { ClaimsTable, ItemsTable } from "../../components/AdminTables";
 import { FormField } from "../../components/FormField";
 import { Icon } from "../../components/Icon";
@@ -13,10 +14,8 @@ import { Banner, EmptyState, ErrorState, Loading } from "../../components/States
 import { Stat } from "../../components/Stat";
 import { useDebounced } from "../../hooks/useDebounced";
 import { invalidateActivity } from "../../lib/queryClient";
-import { CATEGORIES, CLAIM_STATUSES, type Category, type ClaimStatus, type Item, type ItemStatus, type ItemType } from "../../types/api";
-
-const ITEM_STATUSES: ItemStatus[] = ["active", "claimed", "returned", "removed"];
-const n = (value: number) => value.toLocaleString("en-US");
+import { formatNumber } from "../../lib/format";
+import type { Category, ClaimStatus, Item, ItemStatus, ItemType } from "../../types/api";
 
 export function AdminListPage({
   kind,
@@ -25,6 +24,7 @@ export function AdminListPage({
   kind: "items" | "claims";
   initialQuery?: string;
 }) {
+  const { limits, categories, itemStatuses, claimStatuses, claimRules } = useConfig();
   const [search, setSearch] = useState(initialQuery);
   const q = useDebounced(search.trim());
   const [status, setStatus] = useState("");
@@ -90,17 +90,17 @@ export function AdminListPage({
         <div className="stats-grid admin-summary">
           {kind === "items" ? (
             <>
-              <Stat label="All Listings" value={n(s.items.byType.lost + s.items.byType.found)} />
-              <Stat label="Active" value={n(s.items.byStatus.active)} />
-              <Stat label="Returned" value={n(s.items.byStatus.returned)} />
-              <Stat label="Removed" value={n(s.items.byStatus.removed)} tone="danger" />
+              <Stat label="All Listings" value={formatNumber(s.items.byType.lost + s.items.byType.found)} />
+              <Stat label="Active" value={formatNumber(s.items.byStatus.active)} />
+              <Stat label="Returned" value={formatNumber(s.items.byStatus.returned)} />
+              <Stat label="Removed" value={formatNumber(s.items.byStatus.removed)} tone="danger" />
             </>
           ) : (
             <>
-              <Stat label="All Claims" value={n(Object.values(s.claims.byStatus).reduce((a, b) => a + b, 0))} />
-              <Stat label="Pending" value={n(s.claims.byStatus.Pending + s.claims.byStatus["Under Review"])} />
-              <Stat label="Approved" value={n(s.claims.byStatus.Approved + s.claims.byStatus.Returned)} />
-              <Stat label="Disputed" value={n(s.claims.openDisputes)} tone="danger" />
+              <Stat label="All Claims" value={formatNumber(Object.values(s.claims.byStatus).reduce((a, b) => a + b, 0))} />
+              <Stat label="Pending" value={formatNumber(claimRules.open.reduce((sum, status) => sum + s.claims.byStatus[status], 0))} />
+              <Stat label="Approved" value={formatNumber(s.claims.byStatus.Approved + s.claims.byStatus.Returned)} />
+              <Stat label="Disputed" value={formatNumber(s.claims.openDisputes)} tone="danger" />
             </>
           )}
         </div>
@@ -120,7 +120,7 @@ export function AdminListPage({
           <div>
             <select aria-label="Filter by status" value={status} onChange={filter(setStatus)}>
               <option value="">All statuses</option>
-              {(kind === "items" ? ITEM_STATUSES : CLAIM_STATUSES).map((value) => (
+              {(kind === "items" ? itemStatuses : claimStatuses).map((value) => (
                 <option key={value} value={value}>
                   {value.charAt(0).toUpperCase() + value.slice(1)}
                 </option>
@@ -130,7 +130,7 @@ export function AdminListPage({
               <>
                 <select aria-label="Filter by category" value={category} onChange={filter(setCategory)}>
                   <option value="">All categories</option>
-                  {CATEGORIES.map((c) => (
+                  {categories.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>
@@ -171,7 +171,7 @@ export function AdminListPage({
           <FormField label="Reason (shared with the owner)">
             <textarea
               className="short"
-              maxLength={500}
+              maxLength={limits.shortNote}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />

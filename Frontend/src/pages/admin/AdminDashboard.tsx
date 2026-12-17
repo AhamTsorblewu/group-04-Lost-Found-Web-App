@@ -1,17 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { listAdminClaims, listAdminItems, getAdminStats, listAudit } from "../../api/admin";
 import { AdminShell } from "../../components/AdminShell";
+import { useConfig } from "../../config/AppConfig";
 import { ItemsTable } from "../../components/AdminTables";
 import { Icon } from "../../components/Icon";
 import { EmptyState, ErrorState, Loading } from "../../components/States";
 import { Stat } from "../../components/Stat";
 import { actionIcon, actionLabel, chartScale, weekday } from "../../lib/admin";
-import { formatDate, plural, timeAgo, truncate } from "../../lib/format";
+import { formatDate, formatNumber, plural, timeAgo, truncate } from "../../lib/format";
 import { go } from "../../lib/router";
 
-const n = (value: number) => value.toLocaleString("en-US");
 
 export function AdminDashboard() {
+  const { claimRules } = useConfig();
   const stats = useQuery({ queryKey: ["admin", "stats"], queryFn: getAdminStats });
   const disputes = useQuery({
     queryKey: ["admin", "claims", "disputed-preview"],
@@ -44,24 +45,24 @@ export function AdminDashboard() {
           <div className="admin-stats">
             <Stat
               label="Total Items"
-              value={n(s.items.byType.lost + s.items.byType.found)}
-              note={`+${s.last7Days.newItems} this week`}
+              value={formatNumber(s.items.byType.lost + s.items.byType.found)}
+              note={`+${s.last7Days.newItems} in ${s.windowDays} days`}
               tone="plum"
             />
-            <Stat label="Active Listings" value={n(s.items.byStatus.active)} />
+            <Stat label="Active Listings" value={formatNumber(s.items.byStatus.active)} />
             <Stat
               label="Claims Awaiting Review"
-              value={n(s.claims.byStatus.Pending + s.claims.byStatus["Under Review"])}
-              note={`${s.last7Days.newClaims} new this week`}
+              value={formatNumber(claimRules.open.reduce((sum, status) => sum + s.claims.byStatus[status], 0))}
+              note={`${s.last7Days.newClaims} new in ${s.windowDays} days`}
             />
             <Stat
               label="Items Returned"
-              value={n(s.items.byStatus.returned)}
-              note={`${s.last7Days.itemsReturned} this week`}
+              value={formatNumber(s.items.byStatus.returned)}
+              note={`${s.last7Days.itemsReturned} in ${s.windowDays} days`}
             />
             <Stat
               label="Disputed Claims"
-              value={n(s.claims.openDisputes)}
+              value={formatNumber(s.claims.openDisputes)}
               note={s.claims.openDisputes ? "Requires attention" : undefined}
               tone="danger"
             />
@@ -71,10 +72,10 @@ export function AdminDashboard() {
               <div className="section-head">
                 <div>
                   <h2>Recovery activity</h2>
-                  <p>Items posted and returned over the last 7 days</p>
+                  <p>Items posted and returned over the last {s.windowDays} days</p>
                 </div>
                 <select aria-label="Period" disabled>
-                  <option>Last 7 days</option>
+                  <option>Last {s.windowDays} days</option>
                 </select>
               </div>
               <div className="chart">
@@ -102,7 +103,7 @@ export function AdminDashboard() {
                   <i className="b" />
                   Items returned
                 </span>
-                {scale.empty && <span>No activity in the last 7 days</span>}
+                {scale.empty && <span>No activity in the last {s.windowDays} days</span>}
               </div>
             </section>
             <section className="panel">

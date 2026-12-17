@@ -4,6 +4,7 @@ import { getAdminStats, listUsers, setUserStatus } from "../../api/admin";
 import { errorMessage } from "../../api/client";
 import { useAuth } from "../../auth/AuthProvider";
 import { AdminShell } from "../../components/AdminShell";
+import { useConfig } from "../../config/AppConfig";
 import { FormField } from "../../components/FormField";
 import { Icon } from "../../components/Icon";
 import { Modal } from "../../components/Modal";
@@ -11,11 +12,11 @@ import { Pagination } from "../../components/Pagination";
 import { Banner, EmptyState, ErrorState, Loading } from "../../components/States";
 import { Stat } from "../../components/Stat";
 import { useDebounced } from "../../hooks/useDebounced";
-import { formatDate, initials } from "../../lib/format";
+import { formatDate, formatNumber, initials } from "../../lib/format";
+import { isAdmin, ROLES } from "../../lib/roles";
 import { invalidateActivity } from "../../lib/queryClient";
 import type { User, UserStatus, VerificationStatus } from "../../types/api";
 
-const n = (value: number) => value.toLocaleString("en-US");
 const VERIFICATION: [VerificationStatus, string][] = [
   ["approved", "Verified"],
   ["pending", "Awaiting review"],
@@ -24,6 +25,7 @@ const VERIFICATION: [VerificationStatus, string][] = [
 ];
 
 export function AdminUsers({ initialQuery = "" }: { initialQuery?: string }) {
+  const { limits } = useConfig();
   const { user: me } = useAuth();
   const [search, setSearch] = useState(initialQuery);
   const q = useDebounced(search.trim());
@@ -39,7 +41,7 @@ export function AdminUsers({ initialQuery = "" }: { initialQuery?: string }) {
     queryKey: ["admin", "users", { q, status, verification, page }],
     queryFn: () =>
       listUsers({
-        role: "user",
+        role: ROLES.user,
         q: q || undefined,
         status: (status || undefined) as UserStatus | undefined,
         verification: (verification || undefined) as VerificationStatus | undefined,
@@ -77,10 +79,10 @@ export function AdminUsers({ initialQuery = "" }: { initialQuery?: string }) {
     >
       {s && (
         <div className="stats-grid admin-summary">
-          <Stat label="All Users" value={n(s.total)} />
-          <Stat label="Active" value={n(s.active)} />
-          <Stat label="Suspended" value={n(s.suspended)} tone="danger" />
-          <Stat label="Verified" value={n(s.verified)} />
+          <Stat label="All Users" value={formatNumber(s.total)} />
+          <Stat label="Active" value={formatNumber(s.active)} />
+          <Stat label="Suspended" value={formatNumber(s.suspended)} tone="danger" />
+          <Stat label="Verified" value={formatNumber(s.verified)} />
         </div>
       )}
       {message && <Banner tone="success">{message}</Banner>}
@@ -153,7 +155,7 @@ export function AdminUsers({ initialQuery = "" }: { initialQuery?: string }) {
                       </span>
                     </td>
                     <td>
-                      {u.role !== "admin" && u._id !== me?._id && (
+                      {!isAdmin(u) && u._id !== me?._id && (
                         <button
                           className={`table-action ${u.status === "active" ? "danger-action" : ""}`}
                           aria-label={`${u.status === "active" ? "Suspend" : "Reactivate"} ${u.name}`}
@@ -192,7 +194,7 @@ export function AdminUsers({ initialQuery = "" }: { initialQuery?: string }) {
               : "They will be able to sign in again. This is recorded in the audit log."}
           </p>
           <FormField label="Note (optional, kept in the audit log)">
-            <textarea className="short" maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} />
+            <textarea className="short" maxLength={limits.shortNote} value={note} onChange={(e) => setNote(e.target.value)} />
           </FormField>
           {change.isError && <Banner tone="error">{errorMessage(change.error)}</Banner>}
           <div className="modal-actions">

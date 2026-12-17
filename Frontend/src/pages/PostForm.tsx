@@ -12,8 +12,8 @@ import { photoUrl, toDateInput } from "../lib/format";
 import { getDraft, setDraft } from "../lib/postDraft";
 import { go } from "../lib/router";
 import { invalidateActivity } from "../lib/queryClient";
-import { PHOTO_TYPES, MAX_PHOTOS } from "../lib/uploads";
-import { CATEGORIES, type Category, type Item, type ItemType } from "../types/api";
+import { useConfig } from "../config/AppConfig";
+import type { Category, Item, ItemType } from "../types/api";
 
 const WORDS = {
   found: {
@@ -94,6 +94,7 @@ function ListingForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
+  const { categories, limits, uploads } = useConfig();
   const words = WORDS[type];
   const found = type === "found";
   const fieldErrors = error instanceof ApiError ? error.fields : {};
@@ -180,7 +181,7 @@ function ListingForm({
               <FormField label="Item name" required error={fieldErrors.title}>
                 <input
                   required
-                  maxLength={120}
+                  maxLength={limits.itemTitle}
                   value={values.title}
                   onChange={set("title")}
                   placeholder="e.g. Black HP laptop"
@@ -191,7 +192,7 @@ function ListingForm({
                   <option value="" disabled>
                     Select category
                   </option>
-                  {CATEGORIES.map((c) => (
+                  {categories.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </select>
@@ -208,7 +209,7 @@ function ListingForm({
               <FormField label={words.location} required error={fieldErrors.location}>
                 <input
                   required
-                  maxLength={200}
+                  maxLength={limits.itemLocation}
                   value={values.location}
                   onChange={set("location")}
                   placeholder="Building or campus area"
@@ -218,7 +219,7 @@ function ListingForm({
             <FormField label="Public description" required error={fieldErrors.description}>
               <textarea
                 required
-                maxLength={2000}
+                maxLength={limits.itemDescription}
                 value={values.description}
                 onChange={set("description")}
                 placeholder={words.placeholder}
@@ -237,9 +238,8 @@ function ListingForm({
               label={edit ? "Add more images" : "Add item photos"}
               files={files}
               onChange={setFiles}
-              types={PHOTO_TYPES}
-              typesLabel="JPG, PNG or WebP"
-              max={MAX_PHOTOS - kept.length}
+              kind="photo"
+              max={uploads.maxPhotos - kept.length}
             />
             {kept.map((src, i) => (
               <div className="existing-image" key={src}>
@@ -269,7 +269,7 @@ function ListingForm({
                 >
                   <input
                     required
-                    maxLength={300}
+                    maxLength={limits.verificationQuestion}
                     value={values.question}
                     onChange={set("question")}
                     placeholder="e.g. What is engraved on the back?"
@@ -289,7 +289,7 @@ function ListingForm({
                     type="password"
                     autoComplete="new-password"
                     required={!edit}
-                    maxLength={100}
+                    maxLength={limits.verificationAnswer}
                     value={values.answer}
                     onChange={set("answer")}
                     placeholder={edit ? "Unchanged" : "Enter the expected answer"}

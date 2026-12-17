@@ -1,10 +1,6 @@
 // Client-side checks for files chosen in the browser. They save a round trip; the server
 // still checks the type (from the file's bytes), the size and the count on every upload.
-
-export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"];
-export const PROOF_TYPES = [...PHOTO_TYPES, "application/pdf"];
-export const MAX_PHOTOS = 5;
+// The rules themselves (types, size, count) come from the backend: see AppConfig.uploads.
 
 const EXTENSIONS: Record<string, string> = {
   jpg: "image/jpeg",
@@ -14,10 +10,13 @@ const EXTENSIONS: Record<string, string> = {
   pdf: "application/pdf",
 };
 
+const MB = 1024 * 1024;
+
+/** "10 MB" */
+export const formatLimit = (bytes: number) => `${+(bytes / MB).toFixed(1)} MB`;
+
 export const formatBytes = (bytes: number) =>
-  bytes < 1024 * 1024
-    ? `${Math.max(1, Math.round(bytes / 1024))} KB`
-    : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  bytes < MB ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / MB).toFixed(1)} MB`;
 
 const typeOf = (file: File) =>
   file.type || EXTENSIONS[file.name.split(".").pop()?.toLowerCase() ?? ""] || "";
@@ -28,6 +27,8 @@ export type FileRules = {
   label: string;
   /** most files allowed in total, including `current` */
   max: number;
+  /** largest size of one file */
+  maxBytes: number;
 };
 
 /** Adds `incoming` to `current` where the rules allow, and says why anything was left out */
@@ -37,8 +38,8 @@ export function addFiles(current: File[], incoming: File[], rules: FileRules) {
   for (const file of incoming) {
     if (!rules.types.includes(typeOf(file))) {
       problems.push(`${file.name}: only ${rules.label} files are allowed.`);
-    } else if (file.size > MAX_FILE_BYTES) {
-      problems.push(`${file.name} is larger than 10 MB.`);
+    } else if (file.size > rules.maxBytes) {
+      problems.push(`${file.name} is larger than ${formatLimit(rules.maxBytes)}.`);
     } else if (file.size === 0) {
       problems.push(`${file.name} is empty.`);
     } else if (files.some((f) => f.name === file.name && f.size === file.size)) {

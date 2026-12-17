@@ -10,12 +10,14 @@ import { Page } from "../components/Page";
 import { StateBlock } from "../components/StateBlock";
 import { Banner } from "../components/States";
 import { UploadBox } from "../components/UploadBox";
+import { useConfig } from "../config/AppConfig";
 import { formatDateTime } from "../lib/format";
+import { isAdmin } from "../lib/roles";
 import { go } from "../lib/router";
-import { PROOF_TYPES } from "../lib/uploads";
 
 export function Verification({ required = false }: { required?: boolean }) {
   const { user } = useAuth();
+  const { uploads } = useConfig();
   const queryClient = useQueryClient();
   const [files, setFiles] = useState<File[]>([]);
   const [retry, setRetry] = useState(false);
@@ -33,7 +35,7 @@ export function Verification({ required = false }: { required?: boolean }) {
   const status = user.verification?.status ?? "none";
 
   let body;
-  if (user.role === "admin") {
+  if (isAdmin(user)) {
     body = (
       <StateBlock
         icon="shield"
@@ -115,11 +117,9 @@ export function Verification({ required = false }: { required?: boolean }) {
           label="Add your student ID"
           files={files}
           onChange={setFiles}
-          types={PROOF_TYPES}
-          typesLabel="JPG, PNG, WebP or PDF"
-          max={1}
+          max={uploads.maxVerificationFiles}
         />
-        <button className="btn btn-primary full" disabled={files.length !== 1 || submit.isPending}>
+        <button className="btn btn-primary full" disabled={files.length < 1 || submit.isPending}>
           {submit.isPending ? "Submitting…" : "Submit for verification"}
         </button>
         <div className="privacy-note">

@@ -13,7 +13,6 @@ import { go } from "../lib/router";
 import type { AppNotification } from "../types/api";
 
 type Tab = "all" | "unread" | "claims" | "listings";
-const PAGE_SIZE = 20;
 const TONE_CLASS = { info: "", good: "note-1", bad: "note-3" };
 
 export function Notifications() {
@@ -25,7 +24,7 @@ export function Notifications() {
   const query = useQuery({
     queryKey: ["notifications", "list", tab === "unread", page],
     queryFn: () =>
-      listNotifications({ unread: tab === "unread" ? "true" : undefined, page, limit: PAGE_SIZE }),
+      listNotifications({ unread: tab === "unread" ? "true" : undefined, page }),
     placeholderData: (previous) => previous,
   });
 

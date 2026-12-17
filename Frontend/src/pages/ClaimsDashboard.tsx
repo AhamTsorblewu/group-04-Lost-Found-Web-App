@@ -6,14 +6,14 @@ import { Page } from "../components/Page";
 import { EmptyState, ErrorState, Loading } from "../components/States";
 import { Stat } from "../components/Stat";
 import { StatusBadge } from "../components/StatusBadge";
-import { coverImage, formatDate, timeAgo } from "../lib/format";
+import { coverImage, DAY_MS, formatDate, timeAgo } from "../lib/format";
 import { go } from "../lib/router";
-import { CLAIM_STATUSES, type ClaimStatus } from "../types/api";
-import { UNDECIDED } from "../lib/claims";
-
-const DAY = 24 * 60 * 60 * 1000;
+import { useConfig } from "../config/AppConfig";
+import type { ClaimStatus } from "../types/api";
 
 export function ClaimsDashboard({ received = false }: { received?: boolean }) {
+  const { claimStatuses, claimRules } = useConfig();
+  const UNDECIDED = claimRules.open;
   const query = useQuery({
     queryKey: ["claims", received ? "received" : "mine"],
     queryFn: () => (received ? getReceivedClaims() : getMyClaims()),
@@ -24,7 +24,7 @@ export function ClaimsDashboard({ received = false }: { received?: boolean }) {
 
   const all = query.data ?? [];
   const count = (statuses: ClaimStatus[]) => all.filter((c) => statuses.includes(c.status)).length;
-  const newToday = all.filter((c) => Date.now() - +new Date(c.createdAt) < DAY).length;
+  const newToday = all.filter((c) => Date.now() - +new Date(c.createdAt) < DAY_MS).length;
 
   const rows = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -102,7 +102,7 @@ export function ClaimsDashboard({ received = false }: { received?: boolean }) {
                   onChange={(e) => setStatus(e.target.value as ClaimStatus | "")}
                 >
                   <option value="">All statuses</option>
-                  {CLAIM_STATUSES.map((s) => (
+                  {claimStatuses.map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>

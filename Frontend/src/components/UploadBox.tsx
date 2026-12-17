@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from "react";
-import { addFiles, formatBytes, PROOF_TYPES, type FileRules } from "../lib/uploads";
+import { useConfig } from "../config/AppConfig";
+import { addFiles, formatBytes, formatLimit, type FileRules } from "../lib/uploads";
 import { Icon } from "./Icon";
 
 /**
@@ -10,26 +11,34 @@ export function UploadBox({
   label = "Upload files",
   files: controlled,
   onChange,
-  types = PROOF_TYPES,
-  typesLabel = "JPG, PNG, WebP or PDF",
-  max = 5,
+  kind = "proof",
+  max,
   disabled = false,
 }: {
   label?: string;
   files?: File[];
   onChange?: (files: File[]) => void;
-  types?: string[];
-  typesLabel?: string;
+  /** photos are images only; proof also takes a PDF. The accepted types come from the server. */
+  kind?: "photo" | "proof";
+  /** fewer files than the server's usual limit (e.g. when some are already attached) */
   max?: number;
   disabled?: boolean;
 }) {
+  const { uploads } = useConfig();
+  const accepted = uploads[kind];
+  const limit = max ?? (kind === "photo" ? uploads.maxPhotos : uploads.maxProofFiles);
   const [own, setOwn] = useState<File[]>([]);
   const files = controlled ?? own;
   const [problems, setProblems] = useState<string[]>([]);
   const [dragging, setDragging] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const hintId = useId();
-  const rules: FileRules = { types, label: typesLabel, max };
+  const rules: FileRules = {
+    types: accepted.types,
+    label: accepted.label,
+    max: limit,
+    maxBytes: uploads.maxFileBytes,
+  };
 
   const set = (next: File[]) => (onChange ? onChange(next) : setOwn(next));
   const take = (incoming: FileList | null) => {
@@ -62,14 +71,15 @@ export function UploadBox({
         </button>
       </p>
       <small id={hintId}>
-        {typesLabel} · Up to 10 MB each · {max - files.length > 0 ? `${max - files.length} more allowed` : "limit reached"}
+        {accepted.label} · Up to {formatLimit(uploads.maxFileBytes)} each ·{" "}
+        {limit - files.length > 0 ? `${limit - files.length} more allowed` : "limit reached"}
       </small>
       <input
         ref={input}
         type="file"
         hidden
-        multiple={max > 1}
-        accept={types.join(",")}
+        multiple={limit > 1}
+        accept={accepted.types.join(",")}
         aria-describedby={hintId}
         data-testid="file-input"
         onChange={(e) => {

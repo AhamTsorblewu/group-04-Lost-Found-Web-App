@@ -10,10 +10,12 @@ import { Page } from "../components/Page";
 import { Banner, ErrorState, Loading } from "../components/States";
 import { StatusBadge } from "../components/StatusBadge";
 import { Timeline } from "../components/Timeline";
-import { DISPUTABLE, splitDetails } from "../lib/claims";
+import { splitDetails } from "../lib/claims";
 import { coverImage, formatDateTime, itemTypeLabel } from "../lib/format";
 import { invalidateActivity } from "../lib/queryClient";
 import { go } from "../lib/router";
+import { useConfig } from "../config/AppConfig";
+import { CLAIM_REFRESH_MS } from "../lib/timing";
 import type { ClaimStatus } from "../types/api";
 
 const STATUS_MESSAGES: Record<ClaimStatus, [string, string]> = {
@@ -41,12 +43,13 @@ const STATUS_MESSAGES: Record<ClaimStatus, [string, string]> = {
 };
 
 export function ClaimDetail({ claimRef }: { claimRef: string | null }) {
+  const { limits, claimRules } = useConfig();
   const query = useQuery({
     queryKey: ["claim", claimRef],
     queryFn: () => getClaim(claimRef!),
     enabled: Boolean(claimRef),
     // The other person may decide while this page is open
-    refetchInterval: 30_000,
+    refetchInterval: CLAIM_REFRESH_MS,
   });
   const claim = query.data;
   const [modal, setModal] = useState(false);
@@ -132,7 +135,7 @@ export function ClaimDetail({ claimRef }: { claimRef: string | null }) {
                 <b>{statusTitle}</b> {statusText}
               </p>
             </div>
-            {claim.viewerRole === "claimant" && DISPUTABLE.includes(claim.status) && (
+            {claim.viewerRole === "claimant" && claimRules.disputable.includes(claim.status) && (
               <div className="claim-actions">
                 <button className="btn btn-secondary" onClick={() => setModal(true)}>
                   <Icon name="alert" size={16} /> Open a dispute
@@ -220,12 +223,12 @@ export function ClaimDetail({ claimRef }: { claimRef: string | null }) {
           <FormField
             label="Reason"
             required
-            hint="At least 10 characters."
+            hint={`At least ${limits.disputeReasonMin} characters.`}
             error={dispute.error instanceof ApiError ? dispute.error.fields.reason : undefined}
           >
             <textarea
               className="short"
-              maxLength={1000}
+              maxLength={limits.note}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
             />
@@ -239,7 +242,7 @@ export function ClaimDetail({ claimRef }: { claimRef: string | null }) {
             </button>
             <button
               className="btn btn-primary"
-              disabled={dispute.isPending || reason.trim().length < 10}
+              disabled={dispute.isPending || reason.trim().length < limits.disputeReasonMin}
               onClick={() => dispute.mutate()}
             >
               {dispute.isPending ? "Sending…" : "Open dispute"}

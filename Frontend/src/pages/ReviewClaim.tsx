@@ -10,10 +10,12 @@ import { Page } from "../components/Page";
 import { ProofFile } from "../components/ProofFile";
 import { Banner, ErrorState, Loading } from "../components/States";
 import { StatusBadge } from "../components/StatusBadge";
-import { DISPUTABLE, splitDetails, UNDECIDED } from "../lib/claims";
+import { splitDetails } from "../lib/claims";
 import { coverImage, formatDateTime, initials } from "../lib/format";
 import { invalidateActivity } from "../lib/queryClient";
 import { go } from "../lib/router";
+import { useConfig } from "../config/AppConfig";
+import { CLAIM_REFRESH_MS } from "../lib/timing";
 import type { Claim } from "../types/api";
 
 type Action = "approve" | "reject" | "dispute" | "returned";
@@ -42,12 +44,13 @@ const OUTCOMES: Record<string, { title: string; text: string; icon: string }> = 
 };
 
 export function ReviewClaim({ claimRef }: { claimRef: string | null }) {
+  const { limits, claimRules } = useConfig();
   const query = useQuery({
     queryKey: ["claim", claimRef],
     queryFn: () => getClaim(claimRef!),
     enabled: Boolean(claimRef),
     // The other person may decide while this page is open
-    refetchInterval: 30_000,
+    refetchInterval: CLAIM_REFRESH_MS,
   });
   const claim = query.data;
   const [modal, setModal] = useState<Action | null>(null);
@@ -127,7 +130,7 @@ export function ReviewClaim({ claimRef }: { claimRef: string | null }) {
   }
 
   const isFinder = claim.viewerRole === "finder";
-  const undecided = UNDECIDED.includes(claim.status);
+  const undecided = claimRules.open.includes(claim.status);
   const { details, notes } = splitDetails(claim.details);
   const fieldErrors = act.error instanceof ApiError ? act.error.fields : {};
 
@@ -268,7 +271,7 @@ export function ReviewClaim({ claimRef }: { claimRef: string | null }) {
                 <FormField label="Review note (optional)">
                   <textarea
                     className="short"
-                    maxLength={500}
+                    maxLength={limits.note}
                     value={note}
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="Add context for your decision"
@@ -297,7 +300,7 @@ export function ReviewClaim({ claimRef }: { claimRef: string | null }) {
                 {claim.status === "Disputed" && ": an administrator will decide it"}.
               </p>
             )}
-            {isFinder && DISPUTABLE.includes(claim.status) && (
+            {isFinder && claimRules.disputable.includes(claim.status) && (
               <button className="btn btn-secondary full" onClick={() => setModal("dispute")}>
                 <Icon name="alert" /> Flag for Admin Review
               </button>
@@ -347,12 +350,12 @@ export function ReviewClaim({ claimRef }: { claimRef: string | null }) {
             <FormField
               label="Reason"
               required
-              hint="At least 10 characters."
+              hint={`At least ${limits.disputeReasonMin} characters.`}
               error={fieldErrors.reason}
             >
               <textarea
                 className="short"
-                maxLength={1000}
+                maxLength={limits.note}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
               />
@@ -369,7 +372,7 @@ export function ReviewClaim({ claimRef }: { claimRef: string | null }) {
             </button>
             <button
               className={modal === "reject" ? "btn btn-danger" : "btn btn-primary"}
-              disabled={act.isPending || (modal === "dispute" && reason.trim().length < 10)}
+              disabled={act.isPending || (modal === "dispute" && reason.trim().length < limits.disputeReasonMin)}
               onClick={() => act.mutate(modal)}
             >
               {act.isPending

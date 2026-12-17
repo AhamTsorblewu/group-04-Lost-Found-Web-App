@@ -5,12 +5,14 @@ import { FormField } from "../components/FormField";
 import { Icon } from "../components/Icon";
 import { Logo } from "../components/Logo";
 import { Page } from "../components/Page";
+import { emailPlaceholder, useConfig } from "../config/AppConfig";
 import { Banner } from "../components/States";
 import { useRedirectWhenSignedIn } from "../hooks/useRedirectWhenSignedIn";
 import { go } from "../lib/router";
 
 export function Login({ next }: { next: string | null }) {
   const { signIn, notice } = useAuth();
+  const { account } = useConfig();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -46,7 +48,7 @@ export function Login({ next }: { next: string | null }) {
             <input
               type="email"
               autoComplete="email"
-              placeholder="name@st.ug.edu.gh"
+              placeholder={emailPlaceholder(account)}
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}

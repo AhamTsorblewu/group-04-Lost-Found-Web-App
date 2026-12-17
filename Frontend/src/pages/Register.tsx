@@ -6,12 +6,14 @@ import { FormField } from "../components/FormField";
 import { Icon } from "../components/Icon";
 import { Logo } from "../components/Logo";
 import { Page } from "../components/Page";
+import { emailPlaceholder, useConfig } from "../config/AppConfig";
+import type { AppConfig } from "../types/api";
 import { Banner } from "../components/States";
 import { useRedirectWhenSignedIn } from "../hooks/useRedirectWhenSignedIn";
 import { go } from "../lib/router";
 
-// Limits mirror Backend/validators: the server remains the authority
-const FIELDS: {
+// The limits come from the server (GET /api/config), which remains the authority
+type Field = {
   name: keyof Registration;
   label: string;
   type?: string;
@@ -21,24 +23,26 @@ const FIELDS: {
   minLength?: number;
   pattern?: string;
   hint?: string;
-}[] = [
-  { name: "name", label: "Full name", autoComplete: "name", maxLength: 100 },
+};
+
+const registrationFields = ({ limits, account }: AppConfig): Field[] => [
+  { name: "name", label: "Full name", autoComplete: "name", maxLength: limits.name },
   {
     name: "email",
     label: "University email",
     type: "email",
     autoComplete: "email",
-    placeholder: "name@st.ug.edu.gh",
+    placeholder: emailPlaceholder(account),
   },
-  { name: "studentId", label: "Student ID", placeholder: "UG student ID", maxLength: 30 },
-  { name: "programme", label: "Programme", placeholder: "BSc. Computer Science", maxLength: 100 },
+  { name: "studentId", label: "Student ID", placeholder: "UG student ID", maxLength: limits.studentId },
+  { name: "programme", label: "Programme", placeholder: "BSc. Computer Science", maxLength: limits.programme },
   {
     name: "phone",
     label: "Phone number",
     type: "tel",
     autoComplete: "tel",
-    maxLength: 20,
-    pattern: "\\+?[0-9][0-9 \\(\\)\\-]{6,19}",
+    maxLength: limits.phone,
+    pattern: limits.phonePattern,
     hint: "Only shared with the other person once a claim is approved.",
   },
   {
@@ -46,9 +50,9 @@ const FIELDS: {
     label: "Password",
     type: "password",
     autoComplete: "new-password",
-    minLength: 8,
-    maxLength: 72,
-    hint: "At least 8 characters.",
+    minLength: limits.passwordMin,
+    maxLength: limits.passwordMax,
+    hint: `At least ${limits.passwordMin} characters.`,
   },
 ];
 
@@ -63,6 +67,8 @@ const EMPTY: Registration = {
 
 export function Register({ next }: { next: string | null }) {
   const { signIn } = useAuth();
+  const config = useConfig();
+  const fields = registrationFields(config);
   const [values, setValues] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -103,7 +109,7 @@ export function Register({ next }: { next: string | null }) {
           {error !== null && !Object.keys(fieldErrors).length && (
             <Banner tone="error">{errorMessage(error)}</Banner>
           )}
-          {FIELDS.map(({ name, label, hint, type = "text", ...input }) => (
+          {fields.map(({ name, label, hint, type = "text", ...input }) => (
             <FormField key={name} label={label} hint={hint} error={fieldErrors[name]} required>
               <input
                 {...input}

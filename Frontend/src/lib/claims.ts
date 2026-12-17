@@ -3,7 +3,11 @@ import { formatDateTime } from "./format.ts";
 
 /** The claim form has an extra "additional notes" box; the API has one `details` text */
 const NOTES_MARKER = "\n\nAdditional notes:\n";
-export const MAX_DETAILS = 2000;
+/** Room for "additional notes" in the one `details` text the API has */
+export const MAX_NOTES = 400;
+
+/** How long the main details may be, so that details + marker + notes still fit the API's limit */
+export const maxDetailsLength = (apiLimit: number) => apiLimit - NOTES_MARKER.length - MAX_NOTES;
 
 export const joinDetails = (details: string, notes: string) =>
   notes.trim() ? `${details.trim()}${NOTES_MARKER}${notes.trim()}` : details.trim();
@@ -17,11 +21,6 @@ export const splitDetails = (text: string) => {
     ? { details: text.slice(0, match.index), notes: text.slice(match.index + match[0].length) }
     : { details: text, notes: "" };
 };
-
-/** Statuses in which the finder can still approve or reject */
-export const UNDECIDED: ClaimStatus[] = ["Pending", "Under Review"];
-/** Statuses in which either party can ask an admin to step in */
-export const DISPUTABLE: ClaimStatus[] = ["Pending", "Under Review", "Approved", "Rejected"];
 
 export type Stage = { label: string; state: string; note: string };
 

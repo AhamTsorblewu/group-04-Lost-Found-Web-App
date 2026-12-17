@@ -10,13 +10,15 @@ import { Icon } from "../components/Icon";
 import { Page } from "../components/Page";
 import { Banner, EmptyState, ErrorState, Loading } from "../components/States";
 import { UploadBox } from "../components/UploadBox";
-import { joinDetails } from "../lib/claims";
+import { useConfig } from "../config/AppConfig";
+import { joinDetails, MAX_NOTES, maxDetailsLength } from "../lib/claims";
 import { coverImage, formatDate, isOwnItem } from "../lib/format";
 import { invalidateActivity } from "../lib/queryClient";
 import { go } from "../lib/router";
 
 export function ClaimForm({ itemId }: { itemId: string | null }) {
   const { user } = useAuth();
+  const { limits } = useConfig();
   const query = useQuery({
     queryKey: ["item", itemId],
     queryFn: () => getItem(itemId!),
@@ -156,7 +158,7 @@ export function ClaimForm({ itemId }: { itemId: string | null }) {
             <FormField label="Your answer" required error={fieldErrors.answer}>
               <input
                 required
-                maxLength={300}
+                maxLength={limits.claimAnswer}
                 autoComplete="off"
                 value={answer}
                 onChange={(e) => setAnswer(e.target.value)}
@@ -179,7 +181,7 @@ export function ClaimForm({ itemId }: { itemId: string | null }) {
             <FormField label="Distinguishing features" required error={fieldErrors.details}>
               <textarea
                 required
-                maxLength={1500}
+                maxLength={maxDetailsLength(limits.claimDetails)}
                 value={details}
                 onChange={(e) => setDetails(e.target.value)}
                 placeholder="Describe details that help identify this item, such as stickers, marks, scratches, contents or other unique characteristics."
@@ -188,7 +190,7 @@ export function ClaimForm({ itemId }: { itemId: string | null }) {
             <FormField label="Additional notes (optional)">
               <textarea
                 className="short"
-                maxLength={400}
+                maxLength={MAX_NOTES}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Anything else that may help the review"

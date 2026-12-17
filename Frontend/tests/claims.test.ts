@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { joinDetails, splitDetails, timelineStages } from "../src/lib/claims.ts";
+import { joinDetails, splitDetails, timelineStages, MAX_NOTES, maxDetailsLength } from "../src/lib/claims.ts";
 
 test("additional notes survive the trip through the single details field", () => {
   const sent = joinDetails("  A dent on the corner.  ", " Receipt available ");
@@ -52,4 +52,12 @@ test("approved and returned claims finish as done", () => {
   );
   const approved = timelineStages({ status: "Approved", history: [entry("Pending"), entry("Approved")] });
   assert.equal(approved.at(-1)!.label, "Handover of the item");
+});
+
+test("the main details leave room for the notes inside the API's single limit", () => {
+  const apiLimit = 2000;
+  const longest = "x".repeat(maxDetailsLength(apiLimit));
+  const notes = "n".repeat(MAX_NOTES);
+  assert.ok(joinDetails(longest, notes).length <= apiLimit);
+  assert.ok(joinDetails(longest, notes).length > apiLimit - 5, "doesn't waste the limit");
 });

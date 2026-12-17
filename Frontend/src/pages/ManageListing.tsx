@@ -19,8 +19,10 @@ import {
 } from "../lib/format";
 import { invalidateActivity } from "../lib/queryClient";
 import { go } from "../lib/router";
+import { useConfig } from "../config/AppConfig";
 
 export function ManageListing({ itemId }: { itemId: string | null }) {
+  const { limits } = useConfig();
   const mine = useMyItems();
   const received = useQuery({ queryKey: ["claims", "received"], queryFn: () => getReceivedClaims() });
   const [modal, setModal] = useState<"return" | "close" | null>(null);
@@ -277,7 +279,7 @@ export function ManageListing({ itemId }: { itemId: string | null }) {
           <FormField label="Return note (optional)">
             <textarea
               className="short"
-              maxLength={500}
+              maxLength={limits.shortNote}
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Add a handover note"

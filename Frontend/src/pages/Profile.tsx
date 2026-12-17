@@ -7,15 +7,17 @@ import { FormField } from "../components/FormField";
 import { Icon } from "../components/Icon";
 import { Page } from "../components/Page";
 import { Banner } from "../components/States";
+import { useConfig } from "../config/AppConfig";
 import { StatusBadge } from "../components/StatusBadge";
 import { initials } from "../lib/format";
+import { isAdmin } from "../lib/roles";
 import { go } from "../lib/router";
 import type { User } from "../types/api";
 
 const NOT_AVAILABLE = "Not available yet";
 
 function verificationLook(user: User): { badge?: string; text: string } {
-  if (user.role === "admin") return { text: "Administrator" };
+  if (isAdmin(user)) return { text: "Administrator" };
   if (user.isVerified) return { badge: "Approved", text: "Verified UG Student" };
   const status = user.verification?.status ?? "none";
   if (status === "pending") return { badge: "Pending Review", text: "Verification pending" };
@@ -25,6 +27,7 @@ function verificationLook(user: User): { badge?: string; text: string } {
 
 export function Profile() {
   const { user, signOut } = useAuth();
+  const { limits } = useConfig();
   const queryClient = useQueryClient();
   const [values, setValues] = useState({
     name: user?.name ?? "",
@@ -80,7 +83,7 @@ export function Profile() {
           <button onClick={() => scrollTo("profile-security")}>
             <Icon name="lock" /> Privacy & security
           </button>
-          {user.role !== "admin" && (
+          {!isAdmin(user) && (
             <button onClick={() => go("verify")}>
               <Icon name="shield" /> Verification
             </button>
@@ -105,7 +108,7 @@ export function Profile() {
             )}
             <div className="two-fields">
               <FormField label="Full name" required error={fieldErrors.name}>
-                <input required maxLength={100} value={values.name} onChange={set("name")} />
+                <input required maxLength={limits.name} value={values.name} onChange={set("name")} />
               </FormField>
               <FormField label="Student ID" hint="Contact an administrator to change this.">
                 <input value={user.studentId ?? "—"} disabled readOnly />
@@ -114,14 +117,14 @@ export function Profile() {
                 <input value={user.email} disabled readOnly />
               </FormField>
               <FormField label="Programme" error={fieldErrors.programme}>
-                <input maxLength={100} value={values.programme} onChange={set("programme")} />
+                <input maxLength={limits.programme} value={values.programme} onChange={set("programme")} />
               </FormField>
               <FormField
                 label="Phone number"
                 error={fieldErrors.phone}
                 hint="Shared only with the other person once a claim is approved."
               >
-                <input type="tel" maxLength={20} value={values.phone} onChange={set("phone")} />
+                <input type="tel" maxLength={limits.phone} value={values.phone} onChange={set("phone")} />
               </FormField>
             </div>
             <div className="form-actions">
