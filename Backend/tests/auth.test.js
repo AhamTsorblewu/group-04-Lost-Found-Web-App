@@ -89,6 +89,7 @@ describe("POST /api/auth/login", () => {
     await User.updateOne({ _id: user._id }, { status: "suspended" });
     const res = await api().post("/api/auth/login").send({ email: user.email, password: PASSWORD });
     expect(res.status).toBe(403);
+    expect(res.body.code).toBe("ACCOUNT_SUSPENDED");
   });
 });
 
@@ -120,5 +121,6 @@ describe("GET /api/auth/me and logout", () => {
     await User.updateOne({ _id: user._id }, { status: "suspended" });
     const res = await api().get("/api/auth/me").set(auth);
     expect(res.status).toBe(403);
+    expect(res.body.code).toBe("ACCOUNT_SUSPENDED");
   });
 });

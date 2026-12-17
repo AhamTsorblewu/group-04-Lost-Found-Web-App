@@ -1,4 +1,5 @@
-import { coverImage, formatDate, itemTypeLabel } from "../lib/format";
+import { useAuth } from "../auth/AuthProvider";
+import { coverImage, formatDate, isOwnItem, itemTypeLabel } from "../lib/format";
 import { go } from "../lib/router";
 import type { Item } from "../types/api";
 import { Icon } from "./Icon";
@@ -7,13 +8,13 @@ import { StatusBadge } from "./StatusBadge";
 export function ItemCard({
   item,
   compact = false,
-  canClaim = true,
 }: {
   item: Item;
   compact?: boolean;
-  /** false for your own listings, which you can't claim */
-  canClaim?: boolean;
 }) {
+  const { user } = useAuth();
+  // You can't claim your own listing
+  const canClaim = !isOwnItem(item, user);
   const open = () => go("item", { id: item._id });
   return (
     <article className={`item-card ${compact ? "compact" : ""}`} onClick={open}>

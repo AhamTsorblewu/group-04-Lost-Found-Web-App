@@ -2,12 +2,20 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError } from "../api/client";
 import { getItem, getRelated } from "../api/items";
+import { useAuth } from "../auth/AuthProvider";
 import { Icon } from "../components/Icon";
 import { ItemCard } from "../components/ItemCard";
 import { Page } from "../components/Page";
 import { Banner, ErrorState, Loading } from "../components/States";
 import { StatusBadge } from "../components/StatusBadge";
-import { coverImage, formatDate, initials, itemTypeLabel, shortName } from "../lib/format";
+import {
+  coverImage,
+  formatDate,
+  initials,
+  isOwnItem,
+  itemTypeLabel,
+  shortName,
+} from "../lib/format";
 import { go, returnToBrowse } from "../lib/router";
 import type { Category, Item } from "../types/api";
 
@@ -62,6 +70,7 @@ function Gallery({ item }: { item: Item }) {
 }
 
 export function ItemDetail({ itemId }: { itemId: string | null }) {
+  const { user } = useAuth();
   const query = useQuery({
     queryKey: ["item", itemId],
     queryFn: () => getItem(itemId!),
@@ -167,13 +176,23 @@ export function ItemDetail({ itemId }: { itemId: string | null }) {
               This listing no longer accepts new claims.
             </Banner>
           )}
-          {item.type === "found" && item.status === "active" && (
+          {isOwnItem(item, user) ? (
+            <button
+              className="btn btn-secondary large full"
+              onClick={() => go("manage", { id: item._id })}
+            >
+              Manage your listing <Icon name="arrow" size={18} />
+            </button>
+          ) : (
+            item.type === "found" &&
+            item.status === "active" && (
             <button
               className="btn btn-primary large full"
               onClick={() => go("claim", { id: item._id })}
             >
               Claim This Item <Icon name="arrow" size={18} />
             </button>
+            )
           )}
           <div className="privacy-note">
             <Icon name="lock" />

@@ -3,11 +3,14 @@ export const FormField = ({
   required,
   children,
   hint,
+  error,
 }: {
   label: string;
   required?: boolean;
   children: React.ReactNode;
   hint?: string;
+  /** a validation message for this field */
+  error?: string;
 }) => (
   <label className="field">
     <span>
@@ -15,6 +18,10 @@ export const FormField = ({
       {required && <i>*</i>}
     </span>
     {children}
-    {hint && <small>{hint}</small>}
+    {error ? (
+      <small className="field-error">{error}</small>
+    ) : (
+      hint && <small>{hint}</small>
+    )}
   </label>
 );

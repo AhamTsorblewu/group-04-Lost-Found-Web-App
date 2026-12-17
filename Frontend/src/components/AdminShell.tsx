@@ -1,6 +1,11 @@
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Icon } from "./Icon";
 import { Logo } from "./Logo";
+import { getAdminStats } from "../api/admin";
+import { useAuth } from "../auth/AuthProvider";
+import { useUnreadCount } from "../hooks/useUnreadCount";
+import { initials } from "../lib/format";
 import { go } from "../lib/router";
 import type { Route } from "../types/ui";
 
@@ -25,6 +30,10 @@ export function AdminShell({
   subtitle: string;
 }) {
   const [open, setOpen] = useState(false);
+  const { user } = useAuth();
+  const unread = useUnreadCount();
+  const stats = useQuery({ queryKey: ["admin", "stats"], queryFn: getAdminStats });
+  const disputes = stats.data?.claims.openDisputes ?? 0;
   return (
     <div className="admin-shell">
       <aside className={open ? "open" : ""}>
@@ -44,14 +53,14 @@ export function AdminShell({
             >
               <Icon name={i} />
               {l}
-              {l === "Disputes" && <span>3</span>}
+              {l === "Disputes" && disputes > 0 && <span>{disputes}</span>}
             </button>
           ))}
         </nav>
         <div className="admin-user">
-          <span className="avatar">NA</span>
+          <span className="avatar">{initials(user?.name ?? "")}</span>
           <div>
-            <b>Nana Addo</b>
+            <b>{user?.name}</b>
             <small>System Administrator</small>
           </div>
         </div>
@@ -65,10 +74,16 @@ export function AdminShell({
             <Icon name="search" />
             <input placeholder="Search items, claims or users..." />
           </div>
-          <button className="icon-btn notification-dot">
+          <button
+            className={`icon-btn ${unread ? "notification-dot" : ""}`}
+            onClick={() => go("notifications")}
+            aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+          >
             <Icon name="bell" />
           </button>
-          <button className="avatar">NA</button>
+          <button className="avatar" onClick={() => go("profile")} aria-label="Your profile">
+            {initials(user?.name ?? "")}
+          </button>
         </header>
         <main>
           <div className="admin-page-head">

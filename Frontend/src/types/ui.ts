@@ -1,5 +1,7 @@
 export type Route =
   | "home"
+  | "login"
+  | "register"
   | "browse"
   | "item"
   | "claim"

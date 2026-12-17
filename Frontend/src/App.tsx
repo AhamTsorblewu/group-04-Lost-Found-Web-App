@@ -1,16 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
+import { RequireRole } from "./auth/RequireRole";
 import { Browse } from "./pages/Browse";
 import { ClaimDetail } from "./pages/ClaimDetail";
 import { ClaimForm } from "./pages/ClaimForm";
 import { ClaimsDashboard } from "./pages/ClaimsDashboard";
 import { Home } from "./pages/Home";
 import { ItemDetail } from "./pages/ItemDetail";
+import { Login } from "./pages/Login";
 import { ManageListing } from "./pages/ManageListing";
 import { Notifications } from "./pages/Notifications";
 import { PostForm } from "./pages/PostForm";
 import { PostedItems } from "./pages/PostedItems";
 import { Preview } from "./pages/Preview";
 import { Profile } from "./pages/Profile";
+import { Register } from "./pages/Register";
 import { ReviewClaim } from "./pages/ReviewClaim";
 import { SuccessScreen } from "./pages/SuccessScreen";
 import { Systems } from "./pages/Systems";
@@ -20,6 +23,26 @@ import { AdminListPage } from "./pages/admin/AdminListPage";
 import { AuditLog } from "./pages/admin/AuditLog";
 import { DisputeReview } from "./pages/admin/DisputeReview";
 import type { Route } from "./types/ui";
+
+// Screens not listed here are public
+const USER_ROUTES: Route[] = [
+  "claim",
+  "claim-success",
+  "claims",
+  "claim-detail",
+  "notifications",
+  "profile",
+  "verify",
+  "post",
+  "preview",
+  "post-success",
+  "posted",
+  "manage",
+  "edit",
+  "received",
+  "review",
+];
+const ADMIN_ROUTES: Route[] = ["admin", "admin-items", "admin-claims", "dispute", "audit"];
 
 export default function App() {
   const [location, setLocation] = useState(window.location.hash || "#home");
@@ -38,6 +61,10 @@ export default function App() {
     switch (route) {
       case "home":
         return <Home />;
+      case "login":
+        return <Login next={params.get("next")} />;
+      case "register":
+        return <Register next={params.get("next")} />;
       case "browse":
         return <Browse key={location} />;
       case "item":
@@ -83,10 +110,18 @@ export default function App() {
       case "audit":
         return <AuditLog />;
       case "systems":
-        return <Systems />;
+        // A catalogue of example states, not a feature: development builds only
+        return import.meta.env.DEV ? <Systems /> : <Home />;
       default:
         return <Home />;
     }
   }, [location, route]);
-  return screen;
+
+  const role = ADMIN_ROUTES.includes(route) ? "admin" : USER_ROUTES.includes(route) ? "user" : null;
+  if (!role) return screen;
+  return (
+    <RequireRole role={role} route={route}>
+      {screen}
+    </RequireRole>
+  );
 }

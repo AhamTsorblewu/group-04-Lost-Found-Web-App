@@ -1,4 +1,4 @@
-import type { ItemStatus, ItemType } from "../types/api";
+import type { Item, ItemStatus, ItemType } from "../types/api";
 
 export function itemTypeLabel(type: ItemType) {
   return type === "found" ? "Found" : "Lost";
@@ -88,3 +88,7 @@ export const shortName = (name?: string) => {
 
 export const plural = (count: number, word: string) =>
   `${count.toLocaleString("en-US")} ${word}${count === 1 ? "" : "s"}`;
+
+export const isOwnItem = (item: Pick<Item, "postedBy">, user: { _id: string } | null) =>
+  Boolean(user) &&
+  (typeof item.postedBy === "string" ? item.postedBy : item.postedBy?._id) === user!._id;

@@ -30,7 +30,9 @@ const authMiddleware = async (req, res, next) => {
     return res.status(401).json({ message: "Not authorized" });
   }
   if (user.status === "suspended") {
-    return res.status(403).json({ message: "This account has been suspended" });
+    return res
+      .status(403)
+      .json({ message: "This account has been suspended", code: "ACCOUNT_SUSPENDED" });
   }
 
   req.user = { id: String(user._id), role: user.role, isVerified: user.isVerified };

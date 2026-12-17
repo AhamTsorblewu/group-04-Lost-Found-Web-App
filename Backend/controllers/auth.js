@@ -59,7 +59,9 @@ module.exports.login = async (req, res) => {
   }
 
   if (user.status === "suspended") {
-    return res.status(403).json({ message: "This account has been suspended" });
+    return res
+      .status(403)
+      .json({ message: "This account has been suspended", code: "ACCOUNT_SUSPENDED" });
   }
 
   const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {

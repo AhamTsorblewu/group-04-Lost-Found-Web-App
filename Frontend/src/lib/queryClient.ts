@@ -1,7 +1,14 @@
-import { QueryClient } from "@tanstack/react-query";
+import { MutationCache, QueryClient } from "@tanstack/react-query";
 import { ApiError } from "../api/client";
+import { go } from "./router";
 
 export const queryClient = new QueryClient({
+  mutationCache: new MutationCache({
+    onError: (error) => {
+      // Set when the server requires verified students for posting and claiming
+      if (error instanceof ApiError && error.code === "VERIFICATION_REQUIRED") go("verify");
+    },
+  }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,
@@ -16,7 +23,7 @@ export const queryClient = new QueryClient({
 /** Call after anything that changes items or claims: they affect each other */
 export const invalidateActivity = () =>
   Promise.all(
-    ["items", "item", "claims", "claim", "notifications", "stats", "admin"].map((key) =>
+    ["items", "item", "my-items", "claims", "claim", "notifications", "stats", "admin"].map((key) =>
       queryClient.invalidateQueries({ queryKey: [key] }),
     ),
   );
