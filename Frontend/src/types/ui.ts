@@ -37,17 +37,3 @@ export type Status =
   | "Disputed"
   | "Returned"
   | "Active";
-
-export type ItemType = "found" | "lost";
-
-export type Item = {
-  id: string;
-  title: string;
-  category: string;
-  location: string;
-  date: string;
-  type: ItemType;
-  status: Status;
-  description: string;
-  image: string;
-};

@@ -92,3 +92,11 @@ export const plural = (count: number, word: string) =>
 export const isOwnItem = (item: Pick<Item, "postedBy">, user: { _id: string } | null) =>
   Boolean(user) &&
   (typeof item.postedBy === "string" ? item.postedBy : item.postedBy?._id) === user!._id;
+
+/** Cuts long text at a word boundary and adds an ellipsis */
+export function truncate(text: string, max: number) {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trimEnd()}…`;
+}

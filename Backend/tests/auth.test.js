@@ -106,7 +106,7 @@ describe("GET /api/auth/me and logout", () => {
     const viaCookie = await agent.get("/api/auth/me");
     expect(viaCookie.status).toBe(200);
 
-    await agent.post("/api/auth/logout");
+    await agent.post("/api/auth/logout").set("X-Requested-With", "findit-web");
     const afterLogout = await agent.get("/api/auth/me");
     expect(afterLogout.status).toBe(401);
   });

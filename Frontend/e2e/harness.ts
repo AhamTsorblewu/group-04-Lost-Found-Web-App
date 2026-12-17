@@ -44,6 +44,7 @@ export async function startApp(env: Record<string, string> = {}) {
       ALLOWED_EMAIL_DOMAIN: "",
       RATE_LIMIT_MAX: "100000",
       AUTH_RATE_LIMIT_MAX: "100000",
+      REGISTER_RATE_LIMIT_MAX: "100000",
       ...env,
     },
   });

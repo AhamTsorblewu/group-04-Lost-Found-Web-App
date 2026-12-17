@@ -3,47 +3,51 @@ const express = require("express");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const helmet = require("helmet");
-const { rateLimit } = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
+const csrf = require("./middleware/csrf");
 const responseShape = require("./middleware/responseShape");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 const storage = require("./services/storage");
 
 const MINUTE = 60 * 1000;
 
-const limiter = (max, windowMs, message) =>
+const limiter = (max, windowMs, message, options = {}) =>
   rateLimit({
     windowMs,
     limit: max,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: { message },
+    ...options,
   });
+
+// "1" or "2" (proxies in front of the app), or "true"/"false"; unset means none, except in production
+const trustProxy = () => {
+  const value = process.env.TRUST_PROXY;
+  if (value === undefined || value === "") return process.env.NODE_ENV === "production" ? 1 : false;
+  if (value === "true" || value === "false") return value === "true";
+  return /^\d+$/.test(value) ? Number(value) : value;
+};
 
 const createApp = () => {
   const app = express();
 
   // Behind Render/Railway's proxy, so rate limits see the real client IP
-  if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
+  app.set("trust proxy", trustProxy());
 
   app.use(helmet());
   app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
 
-  // Rate limits (per IP). Generous for the API as a whole; strict for login/sign-up
-  // to slow down password guessing. Tunable through env, e.g. for tests.
-  app.use("/api", limiter(Number(process.env.RATE_LIMIT_MAX) || 300, 15 * MINUTE, "Too many requests, please slow down"));
-  const authLimiter = limiter(
-    Number(process.env.AUTH_RATE_LIMIT_MAX) || 10,
-    15 * MINUTE,
-    "Too many login attempts. Try again in 15 minutes"
-  );
-  app.use("/api/auth/login", authLimiter);
-  app.use("/api/auth/register", authLimiter);
+  // A generous limit for the API as a whole (one page load makes several requests, and a
+  // campus can share one IP). The sign-in and sign-up limits are stricter and further down.
+  app.use("/api", limiter(Number(process.env.RATE_LIMIT_MAX) || 1500, 15 * MINUTE, "Too many requests, please slow down"));
 
   // Request size limits. File uploads have their own limits in middleware/upload.js.
   app.use(express.json({ limit: "100kb" }));
   app.use(express.urlencoded({ extended: false, limit: "100kb" }));
   app.use(cookieParser());
+  app.use("/api", csrf);
   // Express 5 leaves req.body undefined when there's no body; default it so handlers can destructure
   app.use((req, res, next) => {
     req.body ??= {};
@@ -64,6 +68,33 @@ const createApp = () => {
       })
     );
   }
+
+  // Password guessing. Only failed attempts count, so signing in normally never uses it up.
+  // One limit per account and address, so one student can't be locked out from everywhere, and
+  // a wider one per address, so a single machine can't try many accounts.
+  const attempts = Number(process.env.AUTH_RATE_LIMIT_MAX) || 10;
+  const loginMessage = "Too many login attempts. Try again in 15 minutes";
+  const email = (req) => String(req.body?.email ?? "").trim().toLowerCase().slice(0, 254);
+  app.use(
+    "/api/auth/login",
+    limiter(attempts, 15 * MINUTE, loginMessage, {
+      skipSuccessfulRequests: true,
+      keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${email(req)}`,
+    }),
+    limiter(attempts * 5, 15 * MINUTE, loginMessage, {
+      skipSuccessfulRequests: true,
+      keyGenerator: (req) => ipKeyGenerator(req.ip),
+    })
+  );
+  app.use(
+    "/api/auth/register",
+    limiter(
+      Number(process.env.REGISTER_RATE_LIMIT_MAX) || 20,
+      60 * MINUTE,
+      "Too many accounts created from this connection. Try again later",
+      { keyGenerator: (req) => ipKeyGenerator(req.ip) }
+    )
+  );
 
   app.use(responseShape);
 

@@ -20,3 +20,10 @@ test("weekday names come from the UTC date", () => {
   assert.equal(weekday("2026-01-05"), "Mon");
   assert.equal(weekday("2026-01-11"), "Sun");
 });
+
+test("truncate cuts at a word and marks the cut", async () => {
+  const { truncate } = await import("../src/lib/format.ts");
+  assert.equal(truncate("short", 70), "short");
+  assert.equal(truncate("Lighting in the listing photo changed the colour of the item", 30), "Lighting in the listing photo…");
+  assert.equal(truncate("x".repeat(100), 10), "xxxxxxxxxx…");
+});

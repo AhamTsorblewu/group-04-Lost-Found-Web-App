@@ -11,6 +11,7 @@ process.env.UPLOAD_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "findit-test-uplo
 // High limits so tests aren't rate limited; app.test.js checks the limiter separately
 process.env.RATE_LIMIT_MAX = "100000";
 process.env.AUTH_RATE_LIMIT_MAX = "100000";
+process.env.REGISTER_RATE_LIMIT_MAX = "100000";
 delete process.env.ALLOWED_EMAIL_DOMAIN;
 delete process.env.REQUIRE_VERIFICATION;
 delete process.env.CLIENT_URL;

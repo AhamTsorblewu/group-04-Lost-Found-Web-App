@@ -16,9 +16,17 @@ const PORT = process.env.PORT || 3000;
 
 const start = async () => {
   await connectDB();
-  createApp().listen(PORT, () => {
+  const server = createApp().listen(PORT, () => {
     console.log(`Server is running on port ${PORT}`);
+  });
+  // Without this a busy port or a bad address is reported as a crash with no explanation
+  server.on("error", (error) => {
+    console.error(`Could not listen on port ${PORT}: ${error.message}`);
+    process.exit(1);
   });
 };
 
-start();
+start().catch((error) => {
+  console.error("Could not start the server:", error.message);
+  process.exit(1);
+});

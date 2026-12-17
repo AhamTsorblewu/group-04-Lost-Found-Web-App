@@ -125,3 +125,31 @@ test("a suspended account is signed out and can't sign back in", async () => {
   await page.locator("form").getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("alert").filter({ hasText: "suspended" }).waitFor();
 });
+
+test("the session cookie alone can't change anything: the app's own requests carry the CSRF header", async () => {
+  const user = await app.student("Csrf Student");
+  const { page, errors } = await app.newPage();
+  await app.signIn(page, user.email, user.password);
+  const send = (headers: Record<string, string>) =>
+    page.evaluate(async (headers) => {
+      const response = await fetch("/api/users/me", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", ...headers },
+        body: JSON.stringify({ name: "Csrf Changed" }),
+      });
+      return { status: response.status, body: await response.json() };
+    }, headers);
+
+  const forged = await send({});
+  assert.equal(forged.status, 403);
+  assert.equal(forged.body.code, "CSRF_REJECTED");
+  assert.equal((await send({ "X-Requested-With": "findit-web" })).status, 200);
+
+  // ...and the real profile form works, so the client sends the header itself
+  await page.goto(`${app.url}/#profile`);
+  await page.getByLabel("Full name").fill("Csrf Via Form");
+  await page.getByRole("button", { name: /Save changes/ }).click();
+  await page.getByText("Your profile has been updated.").waitFor();
+  assert.deepEqual(errors, []);
+});

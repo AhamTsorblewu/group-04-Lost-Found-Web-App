@@ -6,7 +6,7 @@ import { Icon } from "../../components/Icon";
 import { EmptyState, ErrorState, Loading } from "../../components/States";
 import { Stat } from "../../components/Stat";
 import { actionIcon, actionLabel, chartScale, weekday } from "../../lib/admin";
-import { formatDate, plural, timeAgo } from "../../lib/format";
+import { formatDate, plural, timeAgo, truncate } from "../../lib/format";
 import { go } from "../../lib/router";
 
 const n = (value: number) => value.toLocaleString("en-US");
@@ -126,7 +126,7 @@ export function AdminDashboard() {
                     </span>
                     <div>
                       <b>{claim.ref}</b>
-                      <p>{claim.dispute?.reason.slice(0, 70)}</p>
+                      <p>{truncate(claim.dispute?.reason ?? "", 70)}</p>
                       <small>{timeAgo(claim.dispute?.openedAt)}</small>
                     </div>
                     <button aria-label={`Open ${claim.ref}`} onClick={() => go("dispute", { ref: claim.ref })}>
