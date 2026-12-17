@@ -30,6 +30,10 @@ const trustProxy = () => {
   return /^\d+$/.test(value) ? Number(value) : value;
 };
 
+// A browser's Origin header never ends in "/", so "https://app.example/" would match nothing
+// and CORS would fail with no hint why. Unset means no cross-origin access at all.
+const clientOrigin = () => process.env.CLIENT_URL?.trim().replace(/\/+$/, "") || undefined;
+
 const createApp = () => {
   const app = express();
 
@@ -37,7 +41,7 @@ const createApp = () => {
   app.set("trust proxy", trustProxy());
 
   app.use(helmet());
-  app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
+  app.use(cors({ origin: clientOrigin(), credentials: true }));
 
   // A generous limit for the API as a whole (one page load makes several requests, and a
   // campus can share one IP). The sign-in and sign-up limits are stricter and further down.

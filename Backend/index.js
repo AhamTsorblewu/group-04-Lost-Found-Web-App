@@ -9,6 +9,13 @@ if (missing.length) {
   process.exit(1);
 }
 
+const { errors, warnings } = require("./config/checkEnv")();
+warnings.forEach((warning) => console.warn(`Config warning: ${warning}`));
+if (errors.length) {
+  errors.forEach((error) => console.error(`Config error: ${error}`));
+  process.exit(1);
+}
+
 // Required after the env check: storage config is read when the app is built
 const createApp = require("./app");
 
