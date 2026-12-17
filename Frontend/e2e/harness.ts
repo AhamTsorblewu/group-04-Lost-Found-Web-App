@@ -106,8 +106,19 @@ export async function startApp(env: Record<string, string> = {}) {
     return payload.data as T;
   }
 
-  const login = async (email: string, password: string) =>
-    (await api<{ token: string; user: any }>("POST", "/auth/login", { body: { email, password } }));
+  // The server keeps the token out of the response body: it is only in the session cookie
+  const login = async (email: string, password: string) => {
+    const response = await fetch(`${apiUrl}/api/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const payload: any = await response.json();
+    if (!response.ok) throw new Error(`POST /auth/login: ${response.status} ${payload.message}`);
+    const token = /(?:^|[;\s])token=([^;]+)/.exec(response.headers.getSetCookie().join(";"))?.[1];
+    if (!token) throw new Error("The login response did not set a session cookie");
+    return { token, user: payload.data.user as any };
+  };
 
   let students = 0;
   /** Registers a new student and returns their details, id and API token */

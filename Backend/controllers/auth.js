@@ -1,6 +1,8 @@
 // Request bodies are validated (and trimmed/lowercased) by validators/index.js before these run.
 const bcrypt = require("bcrypt");
+const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const RevokedToken = require("../models/revokedToken");
 const User = require("../models/user");
 
 const TOKEN_TTL_HOURS = 12;
@@ -64,15 +66,26 @@ module.exports.login = async (req, res) => {
       .json({ message: "This account has been suspended", code: "ACCOUNT_SUSPENDED" });
   }
 
+  // The jwtid lets logout revoke this one token (see models/revokedToken.js)
   const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
     expiresIn: `${TOKEN_TTL_HOURS}h`,
+    jwtid: crypto.randomUUID(),
   });
 
+  // The token travels only in the httpOnly cookie. It is deliberately not in the response body,
+  // where a script could read it.
   res.cookie("token", token, { ...cookieOptions, maxAge: TOKEN_TTL_HOURS * 60 * 60 * 1000 });
-  return res.status(200).json({ message: "User logged in successfully", token, user });
+  return res.status(200).json({ message: "User logged in successfully", user });
 };
 
+// Revokes the token this request came with, so a copy of it stops working at once, then clears
+// the cookie. Other sessions of the same user (another device) are not affected.
 module.exports.logout = async (req, res) => {
+  await RevokedToken.updateOne(
+    { jti: req.session.jti },
+    { $setOnInsert: { expiresAt: req.session.expiresAt } },
+    { upsert: true }
+  );
   res.clearCookie("token", cookieOptions);
   return res.status(200).json({ message: "User logged out successfully" });
 };
