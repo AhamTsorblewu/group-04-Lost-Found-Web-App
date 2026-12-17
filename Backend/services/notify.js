@@ -1,6 +1,7 @@
 // Creates notifications. Best effort: a failed notification is logged, never
 // thrown, so it can't undo or break the action that triggered it.
 const Notification = require("../models/notification");
+const { ROLES } = require("../config/constants");
 const User = require("../models/user");
 
 const notify = async (userId, type, message, link) => {
@@ -17,7 +18,7 @@ const notifyMany = (userIds, type, message, link) =>
 
 const notifyAdmins = async (type, message, link) => {
   try {
-    const admins = await User.find({ role: "admin", status: "active" }).select("_id");
+    const admins = await User.find({ role: ROLES.ADMIN, status: "active" }).select("_id");
     await notifyMany(
       admins.map((a) => a._id),
       type,

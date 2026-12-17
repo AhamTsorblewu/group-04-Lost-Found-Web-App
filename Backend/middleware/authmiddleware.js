@@ -1,4 +1,5 @@
 const jwt = require("jsonwebtoken");
+const { settings } = require("../config/settings");
 const RevokedToken = require("../models/revokedToken");
 const User = require("../models/user");
 
@@ -19,7 +20,7 @@ const authMiddleware = async (req, res, next) => {
 
   let decoded;
   try {
-    decoded = jwt.verify(token, process.env.JWT_SECRET);
+    decoded = jwt.verify(token, settings.jwtSecret);
   } catch (error) {
     return res.status(401).json({ message: "Invalid token" });
   }

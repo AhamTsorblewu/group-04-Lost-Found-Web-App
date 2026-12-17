@@ -1,19 +1,16 @@
 const bcrypt = require("bcrypt");
 const mongoose = require("mongoose");
 const { nextSeq } = require("./counter");
-
-const CATEGORIES = [
-  "Electronics",
-  "ID Cards",
-  "Bags",
-  "Clothing",
-  "Books",
-  "Keys",
-  "Accessories",
-  "Other",
-];
-const TYPES = ["lost", "found"];
-const STATUSES = ["active", "claimed", "returned", "removed"];
+const {
+  ITEM_CATEGORIES: CATEGORIES,
+  ITEM_TYPES: TYPES,
+  ITEM_STATUSES: STATUSES,
+  CLOCK_SKEW_MS,
+  BCRYPT_ROUNDS,
+  LIMITS,
+  REFS,
+  UPLOADS,
+} = require("../config/constants");
 
 // Answers are compared case- and whitespace-insensitively ("Blue " == "blue")
 const normaliseAnswer = (answer) => String(answer).trim().toLowerCase().replace(/\s+/g, " ");
@@ -24,32 +21,39 @@ const isFound = function () {
 
 const itemSchema = new mongoose.Schema(
   {
-    ref: { type: String, unique: true }, // set automatically, e.g. FND-24081
+    ref: { type: String, unique: true }, // set automatically, e.g. FND-24001
     type: { type: String, enum: TYPES, required: true },
-    title: { type: String, required: true, trim: true, maxlength: 120 },
+    title: { type: String, required: true, trim: true, maxlength: LIMITS.itemTitle },
     category: { type: String, enum: CATEGORIES, required: true },
-    description: { type: String, required: true, trim: true, maxlength: 2000 },
-    location: { type: String, required: true, trim: true, maxlength: 200 },
+    description: { type: String, required: true, trim: true, maxlength: LIMITS.itemDescription },
+    location: { type: String, required: true, trim: true, maxlength: LIMITS.itemLocation },
     date: {
       type: Date,
       required: true,
       validate: {
-        // allow a minute of clock skew
-        validator: (value) => value.getTime() <= Date.now() + 60 * 1000,
+        validator: (value) => value.getTime() <= Date.now() + CLOCK_SKEW_MS,
         message: "date can't be in the future",
       },
     },
     images: {
       type: [String],
       default: [],
-      validate: { validator: (arr) => arr.length <= 5, message: "At most 5 images" },
+      validate: {
+        validator: (arr) => arr.length <= UPLOADS.maxPhotos,
+        message: `At most ${UPLOADS.maxPhotos} images`,
+      },
     },
     status: { type: String, enum: STATUSES, default: "active" },
     postedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
 
     // Found items only. The question is shown to claimants; the answer is
     // stored hashed and never returned.
-    verificationQuestion: { type: String, trim: true, maxlength: 300, required: isFound },
+    verificationQuestion: {
+      type: String,
+      trim: true,
+      maxlength: LIMITS.verificationQuestion,
+      required: isFound,
+    },
     verificationAnswer: { type: String, select: false, required: isFound },
   },
   { timestamps: true }
@@ -70,11 +74,11 @@ itemSchema.pre("validate", async function () {
 // pre("save") runs after validation, so failed posts don't use up a ref number
 itemSchema.pre("save", async function () {
   if (!this.ref) {
-    const prefix = this.type === "found" ? "FND" : "LST";
-    this.ref = `${prefix}-${await nextSeq("item", 24001)}`;
+    const { prefix, start } = REFS[this.type];
+    this.ref = `${prefix}-${await nextSeq("item", start)}`;
   }
   if (this.isModified("verificationAnswer") && this.verificationAnswer) {
-    this.verificationAnswer = await bcrypt.hash(normaliseAnswer(this.verificationAnswer), 10);
+    this.verificationAnswer = await bcrypt.hash(normaliseAnswer(this.verificationAnswer), BCRYPT_ROUNDS);
   }
 });
 

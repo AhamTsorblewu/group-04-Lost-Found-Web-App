@@ -2,11 +2,12 @@
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const { BCRYPT_ROUNDS, ROLES } = require("../config/constants");
+const { settings } = require("../config/settings");
 const RevokedToken = require("../models/revokedToken");
 const User = require("../models/user");
 
-const TOKEN_TTL_HOURS = 12;
-const isProd = process.env.NODE_ENV === "production";
+const isProd = settings.isProduction;
 
 // Same options for setting and clearing, or the browser won't clear it
 const cookieOptions = {
@@ -16,11 +17,11 @@ const cookieOptions = {
 };
 
 // Used when the email doesn't exist, so a login takes the same time either way
-const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", 10);
+const DUMMY_HASH = bcrypt.hashSync("not-a-real-password", BCRYPT_ROUNDS);
 
 const isAllowedEmail = (email) => {
-  const domain = process.env.ALLOWED_EMAIL_DOMAIN;
-  return !domain || email.endsWith(`@${domain.toLowerCase()}`);
+  const domain = settings.allowedEmailDomain;
+  return !domain || email.endsWith(`@${domain}`);
 };
 
 module.exports.register = async (req, res) => {
@@ -29,7 +30,7 @@ module.exports.register = async (req, res) => {
   if (!isAllowedEmail(email)) {
     return res
       .status(400)
-      .json({ message: `Email must be a @${process.env.ALLOWED_EMAIL_DOMAIN} address` });
+      .json({ message: `Email must be a @${settings.allowedEmailDomain} address` });
   }
 
   const existing = await User.findOne({ $or: [{ email }, { studentId }] });
@@ -40,8 +41,8 @@ module.exports.register = async (req, res) => {
   const user = await User.create({
     name,
     email,
-    password: await bcrypt.hash(password, 10),
-    role: "user",
+    password: await bcrypt.hash(password, BCRYPT_ROUNDS),
+    role: ROLES.USER,
     studentId,
     programme,
     phone,
@@ -67,14 +68,15 @@ module.exports.login = async (req, res) => {
   }
 
   // The jwtid lets logout revoke this one token (see models/revokedToken.js)
-  const token = jwt.sign({ id: user._id, role: user.role }, process.env.JWT_SECRET, {
-    expiresIn: `${TOKEN_TTL_HOURS}h`,
+  const ttlHours = settings.sessionTtlHours;
+  const token = jwt.sign({ id: user._id, role: user.role }, settings.jwtSecret, {
+    expiresIn: `${ttlHours}h`,
     jwtid: crypto.randomUUID(),
   });
 
   // The token travels only in the httpOnly cookie. It is deliberately not in the response body,
   // where a script could read it.
-  res.cookie("token", token, { ...cookieOptions, maxAge: TOKEN_TTL_HOURS * 60 * 60 * 1000 });
+  res.cookie("token", token, { ...cookieOptions, maxAge: ttlHours * 60 * 60 * 1000 });
   return res.status(200).json({ message: "User logged in successfully", user });
 };
 

@@ -1,6 +1,8 @@
 // How a claim is loaded and shown, depending on who is looking at it.
 // Used by the claims controller and the admin controller.
-const CONTACT_RELEASED = ["Approved", "Returned"];
+const { CONTACT_RELEASED_STATUSES } = require("../config/constants");
+const { isAdmin, sameId } = require("./permissions");
+
 const ITEM_FIELDS = "ref type title category images status location date verificationQuestion";
 const PERSON_FIELDS = "name isVerified email phone";
 
@@ -24,10 +26,9 @@ const contact = (u) => (u ? { name: u.name, email: u.email, phone: u.phone } : n
 const nameRef = (u) => (u ? { _id: u._id, name: u.name } : null);
 
 const serializeClaim = (claim, user) => {
-  const id = String(user.id);
-  const isFinder = String(claim.finder?._id ?? claim.finder) === id;
-  const isClaimant = String(claim.claimant?._id ?? claim.claimant) === id;
-  const isAdmin = user.role === "admin";
+  const isFinder = sameId(claim.finder, user.id);
+  const isClaimant = sameId(claim.claimant, user.id);
+  const viewerIsAdmin = isAdmin(user);
   const viewerRole = isClaimant ? "claimant" : isFinder ? "finder" : "admin";
 
   const out = {
@@ -61,16 +62,16 @@ const serializeClaim = (claim, user) => {
       resolvedAt: d.resolvedAt,
       resolutionNote: d.resolutionNote,
     };
-    if (isAdmin) out.dispute.previousStatus = d.previousStatus;
+    if (viewerIsAdmin) out.dispute.previousStatus = d.previousStatus;
   }
 
   // The claimant is never told whether their answer matched
-  if (isFinder || isAdmin) out.answerMatches = claim.answerMatches;
+  if (isFinder || viewerIsAdmin) out.answerMatches = claim.answerMatches;
 
   // Contact details are released to the other party only once the claim is approved
-  if (isAdmin) {
+  if (viewerIsAdmin) {
     out.contacts = { claimant: contact(claim.claimant), finder: contact(claim.finder) };
-  } else if (CONTACT_RELEASED.includes(claim.status)) {
+  } else if (CONTACT_RELEASED_STATUSES.includes(claim.status)) {
     out.contact = contact(isClaimant ? claim.finder : claim.claimant);
   }
 

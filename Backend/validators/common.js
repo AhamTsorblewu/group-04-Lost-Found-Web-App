@@ -1,6 +1,7 @@
 // Building blocks shared by the route schemas
 const mongoose = require("mongoose");
 const { z } = require("zod");
+const { LIMITS } = require("../config/constants");
 
 // Required text: trimmed, not empty, capped
 const text = (field, max) =>
@@ -11,7 +12,7 @@ const text = (field, max) =>
     .max(max, { error: `${field} must be at most ${max} characters` });
 
 // Optional free-text note: trimmed; empty becomes undefined
-const optionalNote = (max = 1000) =>
+const optionalNote = (max = LIMITS.note) =>
   z
     .string()
     .trim()

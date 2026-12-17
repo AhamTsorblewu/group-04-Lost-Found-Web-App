@@ -5,7 +5,7 @@
 const crypto = require("crypto");
 const { v2: cloudinary } = require("cloudinary");
 
-if (!process.env.CLOUDINARY_URL) {
+if (!require("../../config/settings").settings.cloudinaryUrl) {
   throw new Error("STORAGE_DRIVER=cloudinary needs CLOUDINARY_URL to be set");
 }
 cloudinary.config({ secure: true }); // credentials are read from CLOUDINARY_URL

@@ -1,7 +1,9 @@
 // Request bodies/params are validated by validators/index.js before these run.
+const { ROLES } = require("../config/constants");
 const User = require("../models/user");
 const audit = require("../services/audit");
 const storage = require("../services/storage");
+const { sameId } = require("../utils/permissions");
 
 // PATCH /api/users/me — name, phone, programme (the schema drops any other field)
 module.exports.updateMe = async (req, res) => {
@@ -23,7 +25,7 @@ module.exports.updateStatus = async (req, res) => {
   const { id } = req.params;
   const { status, note } = req.body;
 
-  if (id === String(req.user.id)) {
+  if (sameId(id, req.user.id)) {
     return res.status(400).json({ message: "You can't change your own status" });
   }
 
@@ -51,7 +53,7 @@ module.exports.submitVerification = async (req, res) => {
   }
 
   const user = await User.findById(req.user.id);
-  if (user.role === "admin") {
+  if (user.role === ROLES.ADMIN) {
     return res.status(400).json({ message: "Admins don't need student verification" });
   }
   if (user.isVerified) {

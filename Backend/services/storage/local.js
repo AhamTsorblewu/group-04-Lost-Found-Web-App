@@ -10,9 +10,11 @@ const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
 
+const { settings } = require("../../config/settings");
+
 // UPLOAD_DIR lets tests (or a deployment with a mounted disk) put files elsewhere
-const ROOT = process.env.UPLOAD_DIR
-  ? path.resolve(process.env.UPLOAD_DIR)
+const ROOT = settings.uploadDir
+  ? path.resolve(settings.uploadDir)
   : path.join(__dirname, "..", "..", "uploads");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PRIVATE_DIR = path.join(ROOT, "private");

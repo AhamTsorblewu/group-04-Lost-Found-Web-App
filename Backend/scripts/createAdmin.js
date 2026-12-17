@@ -11,6 +11,7 @@ require("dotenv").config();
 const bcrypt = require("bcrypt");
 const mongoose = require("mongoose");
 const User = require("../models/user");
+const { BCRYPT_ROUNDS, LIMITS, ROLES } = require("../config/constants");
 
 const main = async () => {
   const { MONGODB_URI, ADMIN_NAME, ADMIN_EMAIL, ADMIN_PASSWORD } = process.env;
@@ -24,10 +25,10 @@ const main = async () => {
   const existing = await User.findOne({ email });
 
   if (existing) {
-    if (existing.role === "admin") {
+    if (existing.role === ROLES.ADMIN) {
       console.log(`${email} is already an admin. Nothing to do.`);
     } else {
-      existing.role = "admin";
+      existing.role = ROLES.ADMIN;
       await existing.save();
       console.log(`Promoted ${email} to admin.`);
     }
@@ -35,15 +36,15 @@ const main = async () => {
   }
 
   if (!ADMIN_NAME) throw new Error("ADMIN_NAME is not set");
-  if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 8) {
-    throw new Error("ADMIN_PASSWORD must be set and at least 8 characters");
+  if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < LIMITS.passwordMin) {
+    throw new Error(`ADMIN_PASSWORD must be set and at least ${LIMITS.passwordMin} characters`);
   }
 
   await User.create({
     name: ADMIN_NAME,
     email,
-    password: await bcrypt.hash(ADMIN_PASSWORD, 10),
-    role: "admin",
+    password: await bcrypt.hash(ADMIN_PASSWORD, BCRYPT_ROUNDS),
+    role: ROLES.ADMIN,
     isVerified: true,
   });
   console.log(`Created admin ${email}.`);

@@ -9,9 +9,14 @@ const claimService = require("../services/claimService");
 const { notify } = require("../services/notify");
 const storage = require("../services/storage");
 const { populateClaim, serializeClaim } = require("../utils/claimView");
-
-const { TYPES, STATUSES: ITEM_STATUSES } = Item;
-const { STATUSES: CLAIM_STATUSES } = Claim;
+const {
+  ROLES,
+  USER_STATUSES,
+  ITEM_TYPES: TYPES,
+  ITEM_STATUSES,
+  CLAIM_STATUSES,
+  ACTIVITY_DAYS,
+} = require("../config/constants");
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const contains = (q) => ({ $regex: escapeRegex(q), $options: "i" });
@@ -31,11 +36,12 @@ const countsBy = (rows, keys) =>
 const DAY_MS = 24 * 60 * 60 * 1000;
 const dayKey = (date) => date.toISOString().slice(0, 10);
 
-// Items posted and claims returned on each of the last 7 UTC days (today last), zeros included
+// Items posted and claims returned on each of the last ACTIVITY_DAYS UTC days (today last),
+// zeros included
 const dailyActivity = async () => {
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
-  const from = new Date(today.getTime() - 6 * DAY_MS);
+  const from = new Date(today.getTime() - (ACTIVITY_DAYS - 1) * DAY_MS);
   const perDay = (field) => ({ $dateToString: { format: "%Y-%m-%d", date: field, timezone: "UTC" } });
 
   const [posted, returned] = await Promise.all([
@@ -50,7 +56,7 @@ const dailyActivity = async () => {
     ]),
   ]);
 
-  return Array.from({ length: 7 }, (_, i) => {
+  return Array.from({ length: ACTIVITY_DAYS }, (_, i) => {
     const date = dayKey(new Date(from.getTime() + i * DAY_MS));
     return {
       date,
@@ -62,7 +68,7 @@ const dailyActivity = async () => {
 
 // GET /api/admin/stats — dashboard numbers
 module.exports.getStats = async (req, res) => {
-  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const since = new Date(Date.now() - ACTIVITY_DAYS * DAY_MS);
   const groupBy = (field) => [{ $group: { _id: `$${field}`, count: { $sum: 1 } } }];
 
   const [
@@ -76,8 +82,8 @@ module.exports.getStats = async (req, res) => {
     newClaims,
     returnedThisWeek,
   ] = await Promise.all([
-    User.aggregate([{ $match: { role: "user" } }, ...groupBy("status")]),
-    User.countDocuments({ role: "user", isVerified: true }),
+    User.aggregate([{ $match: { role: ROLES.USER } }, ...groupBy("status")]),
+    User.countDocuments({ role: ROLES.USER, isVerified: true }),
     User.countDocuments({ "verification.status": "pending" }),
     Item.aggregate(groupBy("status")),
     Item.aggregate([{ $match: { status: { $ne: "removed" } } }, ...groupBy("type")]),
@@ -87,14 +93,16 @@ module.exports.getStats = async (req, res) => {
     Claim.countDocuments({ history: { $elemMatch: { status: "Returned", at: { $gte: since } } } }),
   ]);
 
-  const users = countsBy(usersByStatus, ["active", "suspended"]);
+  const users = countsBy(usersByStatus, USER_STATUSES);
   const claims = countsBy(claimsByStatus, CLAIM_STATUSES);
 
   return res.status(200).json({
     users: { total: users.active + users.suspended, ...users, verified, pendingVerifications },
     items: { byStatus: countsBy(itemsByStatus, ITEM_STATUSES), byType: countsBy(itemsByType, TYPES) },
     claims: { byStatus: claims, openDisputes: claims.Disputed },
+    // "last7Days" is the name the API has always used; windowDays is the actual length
     last7Days: { newItems, newClaims, itemsReturned: returnedThisWeek },
+    windowDays: ACTIVITY_DAYS,
     daily: await dailyActivity(),
   });
 };
@@ -154,7 +162,7 @@ module.exports.listUsers = async (req, res) => {
 
 // GET /api/admin/verifications?status=pending — the verification queue (oldest first)
 module.exports.listVerifications = async (req, res) => {
-  const users = await User.find({ role: "user", "verification.status": req.query.status })
+  const users = await User.find({ role: ROLES.USER, "verification.status": req.query.status })
     .sort({ "verification.submittedAt": 1 })
     .populate("verification.reviewedBy", "name");
   return res.status(200).json({ users });
@@ -162,7 +170,7 @@ module.exports.listVerifications = async (req, res) => {
 
 const findStudent = async (id, res) => {
   const user = await User.findById(id);
-  if (!user || user.role !== "user") {
+  if (!user || user.role !== ROLES.USER) {
     res.status(404).json({ message: "User not found" });
     return null;
   }

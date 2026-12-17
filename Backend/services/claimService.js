@@ -12,9 +12,11 @@ const storage = require("./storage");
 const audit = require("./audit");
 const { notify, notifyAdmins } = require("./notify");
 const httpError = require("../utils/httpError");
+const { REFS, DISPUTABLE_CLAIM_STATUSES: DISPUTABLE_STATUSES } = require("../config/constants");
+const { isAdmin, sameId } = require("../utils/permissions");
 
 const { OPEN_STATUSES } = Claim;
-const DISPUTABLE_STATUSES = ["Pending", "Under Review", "Approved", "Rejected"];
+const CLAIM_REF = new RegExp(`^${REFS.claim.prefix}-\\d+$`, "i");
 
 const historyEntry = (status, by, note) => ({ status, by: by || null, note, at: new Date() });
 const claimLink = (ref) => `/claims/${ref}`;
@@ -60,17 +62,17 @@ const rejectOthers = async (itemId, exceptClaimId, note, title) => {
 // Loads a claim by ref if `user` is the claimant, the finder or an admin; otherwise 404
 // (not 403, so refs can't be probed).
 const findClaimFor = async (ref, user) => {
-  if (!/^CLM-\d+$/i.test(String(ref))) throw httpError(404, "Claim not found");
+  if (!CLAIM_REF.test(String(ref))) throw httpError(404, "Claim not found");
   const claim = await Claim.findOne({ ref: String(ref).toUpperCase() });
   if (!claim) throw httpError(404, "Claim not found");
 
-  const isParty = [String(claim.claimant), String(claim.finder)].includes(String(user.id));
-  if (!isParty && user.role !== "admin") throw httpError(404, "Claim not found");
+  const isParty = sameId(claim.claimant, user.id) || sameId(claim.finder, user.id);
+  if (!isParty && !isAdmin(user)) throw httpError(404, "Claim not found");
   return claim;
 };
 
 const requireFinder = (claim, user) => {
-  if (String(claim.finder) !== String(user.id)) {
+  if (!sameId(claim.finder, user.id)) {
     throw httpError(403, "Only the person who found the item can do this");
   }
 };
@@ -84,7 +86,7 @@ const createClaim = async ({ itemId, user, answer, details, files }) => {
   if (!item || item.status === "removed") throw httpError(404, "Item not found");
   if (item.type !== "found") throw httpError(400, "Only found items can be claimed");
   if (item.status !== "active") throw httpError(409, "This item is no longer open for claims");
-  if (String(item.postedBy) === String(user.id)) {
+  if (sameId(item.postedBy, user.id)) {
     throw httpError(400, "You can't claim an item you posted");
   }
   if (await Claim.exists({ item: item._id, claimant: user.id })) {
@@ -125,7 +127,7 @@ const createClaim = async ({ itemId, user, answer, details, files }) => {
 
 // The finder opening a claim moves it from Pending to Under Review
 const markUnderReview = async (claim, user) => {
-  if (claim.status !== "Pending" || String(claim.finder) !== String(user.id)) return claim;
+  if (claim.status !== "Pending" || !sameId(claim.finder, user.id)) return claim;
 
   const updated = await transition(
     claim._id,
@@ -232,8 +234,8 @@ const markReturned = async ({ claim, user, note }) => {
 
 // POST /api/claims/:ref/dispute
 const openDispute = async ({ claim, user, reason }) => {
-  const isClaimant = String(claim.claimant) === String(user.id);
-  const isFinder = String(claim.finder) === String(user.id);
+  const isClaimant = sameId(claim.claimant, user.id);
+  const isFinder = sameId(claim.finder, user.id);
   if (!isClaimant && !isFinder) {
     throw httpError(403, "Only the claimant or the finder can open a dispute");
   }

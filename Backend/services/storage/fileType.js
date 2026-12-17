@@ -16,8 +16,11 @@ const SIGNATURES = [
   { mime: "application/pdf", ext: ".pdf", test: (b) => b.toString("ascii", 0, 5) === "%PDF-" },
 ];
 
-const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-const PROOF_TYPES = [...IMAGE_TYPES, "application/pdf"];
+// Which types each kind of upload accepts is decided in config/constants.js
+const { UPLOADS } = require("../../config/constants");
+
+const IMAGE_TYPES = UPLOADS.photo.types;
+const PROOF_TYPES = UPLOADS.proof.types;
 
 // Returns { mime, ext } or null if the buffer isn't one of the supported types
 const detectFileType = (buffer) => {

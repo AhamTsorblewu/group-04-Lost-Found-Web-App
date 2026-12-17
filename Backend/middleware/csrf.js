@@ -16,7 +16,7 @@ const csrf = (req, res, next) => {
   if (!req.cookies?.token || req.headers.authorization) return next();
   if (req.headers[HEADER]) return next();
   return res.status(403).json({
-    message: "This request didn't come from the FindIt UG app",
+    message: "This request didn't come from the app's own frontend",
     code: "CSRF_REJECTED",
   });
 };
