@@ -5,11 +5,13 @@ const storage = require("../services/storage");
 const claimService = require("../services/claimService");
 const audit = require("../services/audit");
 const { notify } = require("../services/notify");
-const { MAX_FILES } = require("../middleware/upload");
+const { PUBLIC_ITEM_STATUSES, RELATED_ITEMS_LIMIT, UPLOADS } = require("../config/constants");
+const { isAdmin, sameId } = require("../utils/permissions");
+
+const MAX_FILES = UPLOADS.maxPhotos;
 
 // Fields the public may see about the poster
 const POSTER_FIELDS = "name isVerified";
-const PUBLIC_STATUSES = ["active", "claimed", "returned"];
 const EDITABLE_FIELDS = [
   "title",
   "category",
@@ -22,8 +24,10 @@ const EDITABLE_FIELDS = [
 
 const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-const isOwnerOrAdmin = (item, user) =>
-  user.role === "admin" || String(item.postedBy) === String(user.id);
+// ?q= matches part of a word too ("lap" finds a laptop), and listing references
+const SEARCH_FIELDS = ["title", "description", "location", "category", "ref"];
+
+const isOwnerOrAdmin = (item, user) => isAdmin(user) || sameId(item.postedBy, user.id);
 
 // Loads an item the public may see, or sends 404 and returns null
 const findVisibleItem = async (id, res) => {
@@ -35,11 +39,14 @@ const findVisibleItem = async (id, res) => {
 // GET /api/items
 module.exports.listItems = async (req, res) => {
   const { type, category, q, location, from, to, sort, status, page, limit } = req.query;
-  const filter = { status: status === "all" ? { $in: PUBLIC_STATUSES } : status };
+  const filter = { status: status === "all" ? { $in: PUBLIC_ITEM_STATUSES } : status };
 
   if (type) filter.type = type;
   if (category) filter.category = category;
-  if (q) filter.$text = { $search: q };
+  if (q) {
+    const match = { $regex: escapeRegex(q), $options: "i" };
+    filter.$or = SEARCH_FIELDS.map((field) => ({ [field]: match }));
+  }
   if (location) filter.location = { $regex: escapeRegex(location), $options: "i" };
   if (from || to) {
     filter.date = {};
@@ -71,7 +78,7 @@ module.exports.getRelated = async (req, res) => {
   const item = await findVisibleItem(req.params.id, res);
   if (!item) return;
 
-  const LIMIT = 3;
+  const LIMIT = RELATED_ITEMS_LIMIT;
   const base = { _id: { $ne: item._id }, status: "active" };
 
   const related = await Item.find({ ...base, category: item.category })
@@ -209,7 +216,7 @@ module.exports.deleteItem = async (req, res) => {
   }
 
   const { reason } = req.body;
-  const byAdmin = String(item.postedBy) !== String(req.user.id); // isOwnerOrAdmin passed
+  const byAdmin = !sameId(item.postedBy, req.user.id); // isOwnerOrAdmin passed
 
   item.status = "removed";
   await item.save({ validateBeforeSave: false }); // don't block removal on e.g. a now-invalid date

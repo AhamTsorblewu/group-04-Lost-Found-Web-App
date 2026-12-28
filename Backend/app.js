@@ -3,47 +3,48 @@ const express = require("express");
 const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const helmet = require("helmet");
-const { rateLimit } = require("express-rate-limit");
+const { rateLimit, ipKeyGenerator } = require("express-rate-limit");
 
+const csrf = require("./middleware/csrf");
 const responseShape = require("./middleware/responseShape");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 const storage = require("./services/storage");
+const { settings } = require("./config/settings");
+const publicConfig = require("./config/publicConfig");
 
 const MINUTE = 60 * 1000;
+// The window the sign-in and API limits count over; the "try again in" message says the same
+const LIMIT_WINDOW_MINUTES = 15;
 
-const limiter = (max, windowMs, message) =>
+const limiter = (max, windowMs, message, options = {}) =>
   rateLimit({
     windowMs,
     limit: max,
     standardHeaders: "draft-8",
     legacyHeaders: false,
     message: { message },
+    ...options,
   });
 
 const createApp = () => {
   const app = express();
+  const rateLimits = settings.rateLimits; // a bad value stops the app here, naming the variable
 
   // Behind Render/Railway's proxy, so rate limits see the real client IP
-  if (process.env.NODE_ENV === "production") app.set("trust proxy", 1);
+  app.set("trust proxy", settings.trustProxy);
 
   app.use(helmet());
-  app.use(cors({ origin: process.env.CLIENT_URL, credentials: true }));
+  app.use(cors({ origin: settings.clientUrl, credentials: true }));
 
-  // Rate limits (per IP). Generous for the API as a whole; strict for login/sign-up
-  // to slow down password guessing. Tunable through env, e.g. for tests.
-  app.use("/api", limiter(Number(process.env.RATE_LIMIT_MAX) || 300, 15 * MINUTE, "Too many requests, please slow down"));
-  const authLimiter = limiter(
-    Number(process.env.AUTH_RATE_LIMIT_MAX) || 10,
-    15 * MINUTE,
-    "Too many login attempts. Try again in 15 minutes"
-  );
-  app.use("/api/auth/login", authLimiter);
-  app.use("/api/auth/register", authLimiter);
+  // A generous limit for the API as a whole (one page load makes several requests, and a
+  // campus can share one IP). The sign-in and sign-up limits are stricter and further down.
+  app.use("/api", limiter(rateLimits.api, LIMIT_WINDOW_MINUTES * MINUTE, "Too many requests, please slow down"));
 
   // Request size limits. File uploads have their own limits in middleware/upload.js.
   app.use(express.json({ limit: "100kb" }));
   app.use(express.urlencoded({ extended: false, limit: "100kb" }));
   app.use(cookieParser());
+  app.use("/api", csrf);
   // Express 5 leaves req.body undefined when there's no body; default it so handlers can destructure
   app.use((req, res, next) => {
     req.body ??= {};
@@ -65,11 +66,40 @@ const createApp = () => {
     );
   }
 
+  // Password guessing. Only failed attempts count, so signing in normally never uses it up.
+  // One limit per account and address, so one student can't be locked out from everywhere, and
+  // a wider one per address, so a single machine can't try many accounts.
+  const attempts = rateLimits.failedLogins;
+  const loginMessage = `Too many login attempts. Try again in ${LIMIT_WINDOW_MINUTES} minutes`;
+  const email = (req) => String(req.body?.email ?? "").trim().toLowerCase().slice(0, 254);
+  app.use(
+    "/api/auth/login",
+    limiter(attempts, LIMIT_WINDOW_MINUTES * MINUTE, loginMessage, {
+      skipSuccessfulRequests: true,
+      keyGenerator: (req) => `${ipKeyGenerator(req.ip)}|${email(req)}`,
+    }),
+    limiter(attempts * 5, LIMIT_WINDOW_MINUTES * MINUTE, loginMessage, {
+      skipSuccessfulRequests: true,
+      keyGenerator: (req) => ipKeyGenerator(req.ip),
+    })
+  );
+  app.use(
+    "/api/auth/register",
+    limiter(
+      rateLimits.registrations,
+      60 * MINUTE,
+      "Too many accounts created from this connection. Try again later",
+      { keyGenerator: (req) => ipKeyGenerator(req.ip) }
+    )
+  );
+
   app.use(responseShape);
 
   app.get("/api/health", (req, res) => {
     res.status(200).json({ ok: true });
   });
+
+  app.get("/api/config", (req, res) => res.status(200).json(publicConfig()));
 
   app.use("/api/auth", require("./routes/auth"));
   app.use("/api/users", require("./routes/users"));

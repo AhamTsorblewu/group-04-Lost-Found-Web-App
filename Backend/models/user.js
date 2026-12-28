@@ -1,4 +1,5 @@
 const mongoose = require("mongoose");
+const { ROLES, USER_STATUSES, VERIFICATION_STATUSES, LIMITS } = require("../config/constants");
 
 const userSchema = new mongoose.Schema(
   {
@@ -21,29 +22,29 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ["user", "admin"],
-      default: "user",
+      enum: Object.values(ROLES),
+      default: ROLES.USER,
     },
     // Students must have these; admins may not
     studentId: {
       type: String,
       trim: true,
       required: function () {
-        return this.role === "user";
+        return this.role === ROLES.USER;
       },
     },
     programme: {
       type: String,
       trim: true,
       required: function () {
-        return this.role === "user";
+        return this.role === ROLES.USER;
       },
     },
     phone: {
       type: String,
       trim: true,
       required: function () {
-        return this.role === "user";
+        return this.role === ROLES.USER;
       },
     },
     isVerified: {
@@ -54,18 +55,18 @@ const userSchema = new mongoose.Schema(
     verification: {
       status: {
         type: String,
-        enum: ["none", "pending", "approved", "rejected"],
+        enum: VERIFICATION_STATUSES,
         default: "none",
       },
       document: { type: String }, // private storage key, never sent to clients
       submittedAt: { type: Date },
       reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
       reviewedAt: { type: Date },
-      note: { type: String, trim: true, maxlength: 500 },
+      note: { type: String, trim: true, maxlength: LIMITS.shortNote },
     },
     status: {
       type: String,
-      enum: ["active", "suspended"],
+      enum: USER_STATUSES,
       default: "active",
     },
   },

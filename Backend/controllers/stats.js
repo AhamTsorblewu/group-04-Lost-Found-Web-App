@@ -1,4 +1,5 @@
 const Item = require("../models/item");
+const { ROLES } = require("../config/constants");
 const User = require("../models/user");
 
 // GET /api/stats — public numbers for the home page
@@ -8,7 +9,7 @@ module.exports.getStats = async (req, res) => {
       { $match: { status: { $ne: "removed" } } },
       { $group: { _id: { type: "$type", status: "$status" }, count: { $sum: 1 } } },
     ]),
-    User.countDocuments({ role: "user", status: "active" }),
+    User.countDocuments({ role: ROLES.USER, status: "active" }),
   ]);
 
   const count = (match) =>

@@ -1,21 +1,29 @@
-// Local disk storage, for development.
+// Local disk storage.
 //   public files  -> uploads/public/<folder>/<random>.<ext>, served at /uploads/...
 //   private files -> uploads/private/<folder>/<random>.<ext>, never served statically
+//
+// A public file's address is stored as a site-relative path ("/uploads/items/<name>"), never with
+// a host or port, so photos keep working when the app moves between machines, domains and
+// environments. The browser resolves the path against the origin that serves the app (same-origin
+// deployments), or the frontend adds the API's origin (split-origin: see fileUrl() in the frontend).
 const crypto = require("crypto");
 const fs = require("fs/promises");
 const path = require("path");
 
+const { settings } = require("../../config/settings");
+
 // UPLOAD_DIR lets tests (or a deployment with a mounted disk) put files elsewhere
-const ROOT = process.env.UPLOAD_DIR
-  ? path.resolve(process.env.UPLOAD_DIR)
+const ROOT = settings.uploadDir
+  ? path.resolve(settings.uploadDir)
   : path.join(__dirname, "..", "..", "uploads");
 const PUBLIC_DIR = path.join(ROOT, "public");
 const PRIVATE_DIR = path.join(ROOT, "private");
 const SAFE_SEGMENT = /^[a-z0-9-]+$/;
 const SAFE_NAME = /^[a-f0-9]{32}\.(jpg|png|webp|pdf)$/;
 
-const baseUrl = () =>
-  (process.env.SERVER_URL || `http://localhost:${process.env.PORT || 3000}`).replace(/\/+$/, "");
+// "/uploads/items/x.png" -> "items/x.png". Also reads the older form that carried a host
+// ("http://localhost:3000/uploads/items/x.png"): only the path matters. null if it isn't ours.
+const publicKeyOf = (url) => /^(?:https?:\/\/[^/]+)?\/uploads\/(.+)$/.exec(String(url))?.[1] ?? null;
 
 const write = async (dir, folder, file) => {
   if (!SAFE_SEGMENT.test(folder)) throw new Error(`Invalid storage folder: ${folder}`);
@@ -44,7 +52,7 @@ module.exports = {
   publicDir: PUBLIC_DIR,
 
   async savePublic(file, folder) {
-    return `${baseUrl()}/uploads/${await write(PUBLIC_DIR, folder, file)}`;
+    return `/uploads/${await write(PUBLIC_DIR, folder, file)}`;
   },
 
   async savePrivate(file, folder) {
@@ -52,9 +60,8 @@ module.exports = {
   },
 
   async removePublic(url) {
-    const prefix = `${baseUrl()}/uploads/`;
-    if (!String(url).startsWith(prefix)) return; // not one of ours
-    await unlinkQuietly(resolveKey(PUBLIC_DIR, url.slice(prefix.length)));
+    const key = publicKeyOf(url);
+    if (key) await unlinkQuietly(resolveKey(PUBLIC_DIR, key)); // resolveKey refuses anything odd
   },
 
   async removePrivate(key) {

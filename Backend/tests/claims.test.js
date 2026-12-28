@@ -54,6 +54,8 @@ describe("the claim flow, end to end", () => {
       "Approved",
       "Returned",
     ]);
+    // Only the notes the system wrote itself are flagged, so the timeline can skip them
+    expect(returned.body.data.claim.history.map((h) => h.automatic)).toEqual([true, true, false, false]);
     expect((await api().get(`/api/items/${item._id}`)).body.data.item.status).toBe("returned");
     expect((await api().get("/api/stats")).body.data.itemsReunited).toBe(1);
   });
@@ -136,5 +138,24 @@ describe("claim rules", () => {
 
     const mine = await api().get("/api/claims/mine?status=Rejected").set(claimant.auth);
     expect(mine.body.data.claims.map((c) => c.ref)).toEqual([claim.ref]);
+  });
+
+  test("a removed listing can't be brought back by marking its approved claim returned", async () => {
+    const claim = await postClaim(claimant, item._id);
+    await api().patch(`/api/claims/${claim.ref}/review`).set(finder.auth).send({ decision: "approve" });
+    await api().delete(`/api/items/${item._id}`).set(finder.auth);
+
+    const returned = await api().patch(`/api/claims/${claim.ref}/returned`).set(finder.auth);
+    expect(returned.status).toBe(409);
+    expect((await api().get(`/api/items/${item._id}`)).status).toBe(404); // still removed
+    const view = await api().get(`/api/claims/${claim.ref}`).set(claimant.auth);
+    expect(view.body.data.claim.status).toBe("Approved");
+  });
+
+  test("proof files say what kind of file they are", async () => {
+    const claim = await postClaim(claimant, item._id, { proof: [{ buffer: PNG, name: "receipt.png" }] });
+    expect(claim.proofFiles).toEqual([
+      { index: 0, url: `/api/claims/${claim.ref}/proof/0`, format: "png" },
+    ]);
   });
 });

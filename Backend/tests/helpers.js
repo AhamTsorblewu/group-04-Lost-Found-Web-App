@@ -10,6 +10,10 @@ const api = () => request(app);
 const PASSWORD = "password123";
 let counter = 0;
 
+// The session token a login response set in its cookie
+const tokenFromResponse = (res) =>
+  /(?:^|[;\s])token=([^;]+)/.exec((res.headers["set-cookie"] || []).join(";"))?.[1];
+
 // Creates a user directly in the DB and logs them in. Returns { user, token, auth }.
 // `auth` is a header object for supertest: api().get(...).set(auth)
 const createUser = async (overrides = {}) => {
@@ -26,7 +30,8 @@ const createUser = async (overrides = {}) => {
 
   const res = await api().post("/api/auth/login").send({ email: user.email, password: PASSWORD });
   if (res.status !== 200) throw new Error(`Login failed in test helper: ${JSON.stringify(res.body)}`);
-  const token = res.body.data.token;
+  // The token is only in the cookie, never in the response body
+  const token = tokenFromResponse(res);
   return { user, token, auth: { Authorization: `Bearer ${token}` } };
 };
 
@@ -78,8 +83,8 @@ const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(6
 const PDF = Buffer.from("%PDF-1.4\n% test document\n");
 const FAKE_PNG = Buffer.from("<html><script>alert(1)</script></html>");
 
-// Turns an absolute upload URL into a path supertest can request
-const pathOf = (url) => new URL(url).pathname;
+// Turns an upload URL (relative like /uploads/items/x.png, or absolute) into a path supertest can request
+const pathOf = (url) => new URL(url, "http://localhost").pathname;
 
 module.exports = {
   app,
@@ -92,6 +97,7 @@ module.exports = {
   postItem,
   postClaim,
   pathOf,
+  tokenFromResponse,
   PASSWORD,
   PNG,
   JPG,

@@ -1,2 +1,7 @@
 ROADMAP.md
 PROGRESS.md
+
+# Secrets never go in Git. Only the *.example files are tracked.
+.env
+.env.*
+!.env.example

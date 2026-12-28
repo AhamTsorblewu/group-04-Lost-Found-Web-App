@@ -14,6 +14,7 @@ const bcrypt = require("bcrypt");
 const mongoose = require("mongoose");
 const User = require("../models/user");
 const Item = require("../models/item");
+const { BCRYPT_ROUNDS } = require("../config/constants");
 
 const DEMO_USERS = [
   {
@@ -126,7 +127,7 @@ const main = async () => {
   const reset = process.argv.includes("--reset");
   await mongoose.connect(process.env.MONGODB_URI);
 
-  const password = await bcrypt.hash(process.env.SEED_PASSWORD || "password123", 10);
+  const password = await bcrypt.hash(process.env.SEED_PASSWORD || "password123", BCRYPT_ROUNDS);
   const users = [];
   for (const demo of DEMO_USERS) {
     let user = await User.findOne({ email: demo.email });
